@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed, a few items still open** (marked *(open)*). Implementation has not started yet, apart from the dev environment.
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–2 of 9 done: package skeleton; settings, registry, store and scanner).
 
 ## Goal
 
@@ -23,12 +23,14 @@ Keep everything v2 does (DINOv2 embeddings, resumable incremental embedding, gre
 
 ```
 DinoDedupe/
-├── .venv/                    # dev environment (prompt: dinodedupe_env), not committed
+├── dinodedupe_env/           # dev environment (python -m venv), not committed
 ├── pyproject.toml            # direct dependencies + entry point: dinodedupe = dinodedupe.cli:app
 ├── uv.lock                   # exact, cross-platform pinned versions (replaces the pip freeze)
 ├── install.ps1               # Windows installer
 ├── install.sh                # macOS / Linux installer (written carefully, untested)
 ├── README.md                 # includes a step-by-step install + usage guide
+├── FILES.md                  # what every file and test does
+├── CLAUDE.md                 # instructions for Claude Code, not committed
 ├── tests/                    # pytest tests, no model needed (synthetic embeddings)
 └── src/dinodedupe/
     ├── cli.py                # Typer commands, a thin layer over the modules below
@@ -50,9 +52,9 @@ State is everything the tool remembers about a photo folder between commands. It
 | Table | Contents |
 |---|---|
 | `images` | relative path, size, mtime, embedding (blob), settings key (model + image_size + resize_mode), present/missing |
-| `groups` | group number, **anchor image**, status |
+| `groups` | group number, **anchor image** |
 | `group_members` | which images belong to which group |
-| `decisions` | image, Keep/Remove, timestamp |
+| `decisions` | image, Keep/Remove, timestamp, and when `apply` carried out a Remove (`applied_at`) |
 | `meta` | schema version, and the settings (threshold, embedding key) the current groups were built with |
 
 **Location: central, never inside the photo folder.**
@@ -70,6 +72,7 @@ State is everything the tool remembers about a photo folder between commands. It
 - If the model, image size or resize mode differs from an image's stored settings key, that image is re-embedded automatically, so there's no `reset_embeddings` setting.
 - An image is re-embedded if its size or mtime changed.
 - Size: about 3 KB per image with the base model (100k photos is about 300 MB).
+- Whether a group is reviewed is not stored: a group is finished when every present photo in it has a decision. So a group that gets a new photo becomes pending again automatically.
 
 ### Review progress persists
 
@@ -85,18 +88,20 @@ Choices made in a group that was never submitted are discarded, again as in v2.
 
 Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-normalised so the cosine is a plain dot product.
 
-**Full grouping** (first `process`, `regroup`, or after a settings change forces re-embedding): v2's greedy anchor algorithm.
+**Full grouping** (first `process`, `regroup`, a changed threshold, or a settings change that forces re-embedding): v2's greedy anchor algorithm.
 
 1. Photos are taken in sorted path order. The first unassigned photo becomes an anchor.
 2. Every unassigned photo with similarity ≥ threshold joins the anchor's group.
 3. Repeat. There's no group size limit. The anchor is stored with each group.
 
-**Incremental grouping** (`process` when only new or changed photos were found): *(open: waiting for confirmation)*
+**Incremental grouping** (`process` when only new or changed photos were found, with the same threshold and settings):
 
 1. Each new photo is compared with all existing group anchors. If its best similarity is ≥ threshold, it joins that group. The group becomes pending again, with earlier decisions pre-filled and only the new photo undecided.
 2. The remaining new photos plus the old ungrouped photos run through the greedy algorithm. A new group must contain at least one new photo, because old ungrouped photos are already known to be below threshold with each other.
 3. Existing group numbers never change. New groups get the next numbers.
 4. If an anchor photo was deleted by `apply`, its stored embedding still serves as the group's reference.
+
+**Changed threshold:** the threshold and embedding key the current groups were built with are stored in `meta`. If `process` runs with a different threshold, it rebuilds all groups (no re-embedding is needed) and says so, e.g. "Threshold changed from 0.65 to 0.7: rebuilding all groups (your decisions are kept)". Group numbers may change; decisions are stored per photo, so none are lost.
 
 **Missing photos:** `process` and `regroup` rescan the folder first. Photos that no longer exist, because `apply` deleted them or the user removed them, are marked missing and are never put in a group. `regroup` uses only stored embeddings. If it finds new photos that aren't embedded yet, it says so and suggests `process`.
 
@@ -158,13 +163,17 @@ Direct dependencies are declared in `pyproject.toml` with version ranges, and `u
 
 ## Testing
 
-`tests/` holds pytest tests with small synthetic embeddings: full and incremental grouping, missing photos, store and resume, decisions, apply, relink. No exploration notebook for now (it can be added later).
+`tests/` holds pytest tests with small synthetic embeddings: full and incremental grouping, missing photos, store and resume, decisions, apply, relink. Tests are written together with each build step, and `FILES.md` explains each one. No exploration notebook for now (it can be added later).
 
 ## Distribution
 
 The user runs `git clone`, then the installer, following the step-by-step guide in the README. Publishing to PyPI later would need full `pyproject.toml` metadata, a LICENSE file and real version numbers, then `uv build` and `uv publish`. On PyPI the CUDA or CPU torch choice would be left to the user.
 
+## Development workflow
+
+- Work happens on the `v3` branch; `main` keeps v2 (tagged `v2.0`) until v3 is merged.
+- One commit per build step. Commits are pushed only after asking.
+
 ## Open decisions
 
-1. Confirm the incremental grouping algorithm above.
-2. Git workflow for development.
+None at the moment.

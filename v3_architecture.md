@@ -59,7 +59,7 @@ State is everything the tool remembers about a photo folder between commands. It
 
 ```
 %LOCALAPPDATA%\DinoDedupe\            (macOS: ~/Library/Application Support/DinoDedupe, Linux: ~/.local/share/dinodedupe)
-├── config.toml                       # saved default settings
+├── config.json                       # saved default settings (only the ones changed with `config set`)
 ├── libraries.json                    # registry: photo folder path -> database file
 └── libraries/<id>.sqlite             # one database per photo folder
 ```

@@ -13,7 +13,7 @@ from typing import Annotated, Optional
 
 import typer
 
-from dinodedupe import __version__
+from dinodedupe import __version__, config
 
 app = typer.Typer(
     name="dinodedupe",
@@ -168,17 +168,35 @@ def relink(
     _todo(6, "relink")
 
 
+def _fmt(value) -> str:
+    return ",".join(value) if isinstance(value, tuple) else str(value)
+
+
 @config_app.command("show")
 def config_show() -> None:
-    """Show the saved default settings."""
-    _todo(2, "config show")
+    """Show the settings in effect and where they are saved."""
+    rows = [(name, _fmt(value), "saved" if is_saved else "default", help_text)
+            for name, value, is_saved, help_text in config.describe()]
+    w_name = max(len(r[0]) for r in rows)
+    w_value = max(len(r[1]) for r in rows)
+    for name, value, source, help_text in rows:
+        typer.echo(f"  {name:<{w_name}}  {value:<{w_value}}  {source:<7}  {help_text}")
+    typer.echo(f"\nConfig file: {config.config_path()}")
+    typer.echo("Change one with: dinodedupe config set <name> <value>   ('default' restores the default)")
 
 
 @config_app.command("set")
 def config_set(key: Annotated[str, typer.Argument(help="Setting name, e.g. threshold.")],
-               value: Annotated[str, typer.Argument(help="New value.")]) -> None:
+               value: Annotated[str, typer.Argument(help="New value, or 'default' to restore the default.")]) -> None:
     """Change a saved default setting."""
-    _todo(2, "config set")
+    try:
+        new = config.set_value(key, value)
+    except config.SettingsError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2)
+    typer.echo(f"{key} = {_fmt(new)}")
+    if key in ("model", "image_size", "resize_mode"):
+        typer.echo("Note: photos are embedded again (once) the next time each folder is processed.")
 
 
 @model_app.command("list")

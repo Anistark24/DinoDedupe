@@ -156,6 +156,7 @@ These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same
 | `test_anything_but_YES_deletes_nothing` | Only typing `YES` deletes; "yes", an empty answer or no answer at all deletes nothing. |
 | `test_edited_and_missing_photos_are_skipped` | A photo edited after review, or already deleted, is skipped with the reason, so `apply` never deletes something you didn't review. |
 | `test_whole_group_needs_a_second_YES` | Deleting every photo of a group needs a second confirmation, so a whole scene can't be lost by one slip. |
+| `test_yes_does_not_skip_the_whole_group_question` | `--yes` skips only the first question: deleting whole groups is still asked unless `--allow-whole-groups` is given, so a scripted `--yes` can't wipe out a scene by accident. |
 | `test_replaced_photo_is_not_deleted` | A different photo saved under the name of a removed one is not deleted, because it was never reviewed. |
 | `test_photo_restored_from_trash_comes_back_undecided` | A photo restored after `apply` is shown again with Keep selected instead of its old Remove, so it isn't deleted a second time by accident. |
 | `test_failed_deletion_is_reported_and_photo_kept` | A photo that can't be deleted (e.g. open in another program) is reported and stays marked, so the next `apply` tries again. |

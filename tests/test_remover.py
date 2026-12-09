@@ -126,6 +126,17 @@ def test_whole_group_needs_a_second_YES(folder, trash):
     assert sorted(trash) == ["a1.jpg", "a2.jpg"]
 
 
+def test_yes_does_not_skip_the_whole_group_question(folder, trash):
+    mark(folder, a1_jpg="Remove", a2_jpg="Remove")
+    for answer in ["no\n", None]:
+        code, out = run("apply", folder, "--yes", input=answer)
+        assert "Type YES to delete them" not in out             # the first question is skipped ...
+        assert "Type YES again" in out and "Nothing deleted" in out   # ... the second is not
+    assert trash == []
+    code, out = run("apply", folder, "--yes", "--allow-whole-groups")
+    assert "Type YES" not in out and sorted(trash) == ["a1.jpg", "a2.jpg"]
+
+
 def test_replaced_photo_is_not_deleted(folder, trash):
     mark(folder, a2_jpg="Remove")
     (folder / "a2.jpg").unlink()

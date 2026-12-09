@@ -176,11 +176,15 @@ def apply(
     folder: OptionalFolder = None,
     permanent: Annotated[bool, typer.Option("--permanent",
                                             help="Delete for good instead of sending to the Recycle Bin.")] = False,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation before deleting.")] = False,
+    allow_whole_groups: Annotated[bool, typer.Option(
+        "--allow-whole-groups",
+        help="Also delete groups in which every photo is marked Remove without asking again. "
+             "Not included in --yes.")] = False,
 ) -> None:
     """Delete the photos you marked Remove (to the Recycle Bin unless --permanent)."""
     with _friendly_errors():
-        workflow.apply_folder(folder or _choose_folder(), permanent, yes)
+        workflow.apply_folder(folder or _choose_folder(), permanent, yes, allow_whole_groups)
 
 
 @app.command()

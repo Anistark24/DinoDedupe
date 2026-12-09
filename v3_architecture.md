@@ -129,7 +129,7 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 | `dinodedupe run <folder> [same options as process]` | `process`, then `review` if there is at least one group (otherwise says there is nothing to review) |
 | `dinodedupe regroup <folder> --threshold X [--details]` | Full rebuild of the groups from stored embeddings, without running the model. Prints the number of groups, photos in groups, photos that are not duplicates, the largest group and a group size distribution. `--details` lists the files in each group. Decisions are kept (stored per photo) |
 | `dinodedupe status [<folder>]` | Photos found, embedded, missing; groups, reviewed, pending; photos marked for removal; device in use (CPU or GPU) |
-| `dinodedupe apply [<folder>] [--permanent] [--yes]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks the user to type `YES` unless `--yes` is given. The only way to delete photos (see "Applying decisions" below) |
+| `dinodedupe apply [<folder>] [--permanent] [--yes] [--allow-whole-groups]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks the user to type `YES` unless `--yes` is given. Deleting every photo of a group needs a second `YES`, which only `--allow-whole-groups` skips (e.g. for clearing out a gallery of unwanted photos); `--yes` does not. The only way to delete photos (see "Applying decisions" below) |
 | `dinodedupe reset <folder> [--embeddings / --decisions / --all] [--yes]` | Clear the stored state for **that folder only**. Never touches photos. Asks for confirmation unless `--yes` is given. `--embeddings` also clears the groups, so the next `process` embeds and groups from scratch (with the folder's last threshold; decisions are kept); `--all` removes the folder from the registry. Works even if the photo folder no longer exists |
 | `dinodedupe relink <old path> <new path>` | Point a registered library at its new location after the folder was moved or renamed |
 | `dinodedupe config show` / `config set <key> <value>` | Saved default settings |
@@ -143,7 +143,7 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 - its size and modification time still match the database. If not, it was edited after review, and the user is told to run `process` and review it again;
 - its path is inside the photo folder.
 
-If every present photo of a group is marked Remove, `apply` lists those groups and asks for a separate confirmation, because that deletes every copy of the scene.
+If every present photo of a group is marked Remove, `apply` lists those groups and asks for a separate confirmation (a second `YES`), because that deletes every copy of the scene. `--yes` skips only the first question; this one is skipped only with `--allow-whole-groups`. Declining it deletes nothing.
 
 After a successful deletion the photo is marked missing and the decision gets `applied_at`. A failed deletion is reported at the end and the photo is left as it was. Groups left with fewer than 2 photos disappear from review automatically.
 

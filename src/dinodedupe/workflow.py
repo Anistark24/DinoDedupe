@@ -252,8 +252,12 @@ def print_status(folder: Path | None, settings: Settings) -> None:
 
 # --------------------------------------------------------------------------- apply
 
-def apply_folder(folder: Path, permanent: bool, yes: bool) -> None:
-    """Delete the photos marked Remove, after showing what will happen and asking."""
+def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: bool = False) -> None:
+    """Delete the photos marked Remove, after showing what will happen and asking.
+
+    `yes` skips the first question. Groups in which every photo would be deleted need
+    a second YES, which only `allow_whole_groups` skips.
+    """
     lib = _existing_library(folder)
     with Store(lib.db_path) as store:
         plan = remover.plan_removal(store, lib.root)
@@ -272,13 +276,14 @@ def apply_folder(folder: Path, permanent: bool, yes: bool) -> None:
             for number, paths in plan.whole_groups:
                 print(f"  Group {number}: {', '.join(paths)}")
 
-        if not yes:
-            if _ask("\nType YES to delete them: ") != "YES":
-                print("Nothing deleted.")
-                return
-            if plan.whole_groups and _ask("Type YES again to delete every photo of the groups above: ") != "YES":
-                print(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"')
-                return
+        if not yes and _ask("\nType YES to delete them: ") != "YES":
+            print("Nothing deleted.")
+            return
+        if (plan.whole_groups and not allow_whole_groups
+                and _ask("Type YES again to delete every photo of the groups above: ") != "YES"):
+            print(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"\n'
+                  "To delete whole groups without this question: dinodedupe apply --allow-whole-groups")
+            return
 
         result = remover.delete_photos(store, lib.root, plan.photos, permanent)
 

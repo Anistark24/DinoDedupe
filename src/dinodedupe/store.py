@@ -143,6 +143,7 @@ class Store:
         New photos are added. A photo whose size or mtime changed (edited, or replaced
         by another photo with the same name) loses its embedding, its group and its
         Keep/Remove decision, so it is embedded, grouped and reviewed again.
+        A photo restored after `apply` deleted it loses that Remove decision.
         Photos that are gone are marked missing; their rows are kept for history.
         """
         result = SyncResult()
@@ -167,6 +168,8 @@ class Store:
                     c.execute("DELETE FROM decisions WHERE image_id = ?", (row["id"],))
                 elif was_missing:
                     c.execute("UPDATE images SET present = 1 WHERE id = ?", (row["id"],))
+                    # restored after `apply` deleted it: the user wants it back, so it is undecided again
+                    c.execute("DELETE FROM decisions WHERE image_id = ? AND applied_at IS NOT NULL", (row["id"],))
 
                 if modified:
                     result.changed.append(rel)

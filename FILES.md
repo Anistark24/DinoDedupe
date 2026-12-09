@@ -147,7 +147,7 @@ These run the real page with Streamlit's test tool, without a browser, on small 
 | `test_photo_that_cannot_be_shown_is_explained_at_the_end` | A group with a broken photo is marked ⚠️ and skipped, and at the end the page says which photo blocks it and what to do, so the user isn't left wondering why a group stays pending. |
 
 ### `test_remover.py`: apply, reset, relink and run
-These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same fake embedder as `test_workflow.py`. The Recycle Bin is replaced by a stand-in that records which files were sent to it.
+These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same fake embedder as `test_workflow.py`. The Recycle Bin is replaced by a stand-in that records which files were sent to it and moves them to a test trash folder, so a test can also restore them.
 
 | Test | Why it matters |
 |---|---|
@@ -157,6 +157,7 @@ These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same
 | `test_edited_and_missing_photos_are_skipped` | A photo edited after review, or already deleted, is skipped with the reason, so `apply` never deletes something you didn't review. |
 | `test_whole_group_needs_a_second_YES` | Deleting every photo of a group needs a second confirmation, so a whole scene can't be lost by one slip. |
 | `test_replaced_photo_is_not_deleted` | A different photo saved under the name of a removed one is not deleted, because it was never reviewed. |
+| `test_photo_restored_from_trash_comes_back_undecided` | A photo restored after `apply` is shown again with Keep selected instead of its old Remove, so it isn't deleted a second time by accident. |
 | `test_failed_deletion_is_reported_and_photo_kept` | A photo that can't be deleted (e.g. open in another program) is reported and stays marked, so the next `apply` tries again. |
 | `test_reset_needs_a_choice` | `reset` without a flag explains the options instead of clearing anything. |
 | `test_reset_asks_first` | `reset` clears nothing unless the user confirms. |

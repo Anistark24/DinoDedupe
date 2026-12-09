@@ -28,9 +28,9 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 | 5. Review page | `review_app.py` (Streamlit, same behaviour as v2's reviewer plus resolution/size per photo; listens on localhost only), `review [folder]` with a numbered folder list when no folder is given. |
 
 | Fixes before step 6 | Changed or replaced photos lose their old decision; review page marks groups with a photo that can't be shown (⚠️) and explains them at the end; `huggingface-hub` declared. |
-| 6. apply, reset, relink, run | `remover.py` (checks and deletion), the four commands in `workflow.py` / `cli.py`, `reset --yes`, `tests/test_remover.py`. `reset --embeddings` keeps the folder's threshold. `review` now checks the grouping key (cleared by `reset --embeddings`) instead of the threshold. |
+| 6. apply, reset, relink, run | `remover.py` (checks and deletion), the four commands in `workflow.py` / `cli.py`, `reset --yes`, `tests/test_remover.py`. `reset --embeddings` keeps the folder's threshold. `review` now checks the grouping key (cleared by `reset --embeddings`) instead of the threshold. A photo restored after `apply` comes back undecided. |
 
-80 tests pass. Every command is implemented.
+81 tests pass. Every command is implemented.
 
 ## Remaining work
 

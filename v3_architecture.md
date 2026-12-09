@@ -75,6 +75,7 @@ State is everything the tool remembers about a photo folder between commands. It
 - Embeddings are committed in batches inside transactions, so an interrupted run loses at most the current batch and the database can't be left corrupt.
 - If the model, image size or resize mode differs from an image's stored settings key, that image is re-embedded automatically, so there's no `reset_embeddings` setting.
 - An image is re-embedded if its size or mtime changed. Its Keep/Remove decision is cleared too, because the file is no longer the photo that was reviewed (it was edited, or replaced by another photo with the same name). Unchanged photos keep their decisions.
+- A photo restored after `apply` deleted it (e.g. from the Recycle Bin) comes back undecided, with Keep selected in review, and its group becomes pending again: restoring it shows the user wants it back.
 - Size: about 3 KB per image with the base model (100k photos is about 300 MB).
 - Whether a group is reviewed is not stored: a group is finished when every present photo in it has a decision. So a group that gets a new photo becomes pending again automatically.
 

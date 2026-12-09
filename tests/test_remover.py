@@ -42,13 +42,15 @@ def folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def trash(monkeypatch):
-    """Replaces the Recycle Bin: records the paths and deletes the files."""
+def trash(tmp_path, monkeypatch):
+    """Replaces the Recycle Bin: records the names and moves the files to tmp_path/Trash
+    (keeping their modification time, like the real Recycle Bin)."""
     sent = []
+    (tmp_path / "Trash").mkdir()
 
     def fake_send2trash(path):
         sent.append(os.path.basename(path))
-        os.remove(path)
+        os.replace(path, tmp_path / "Trash" / os.path.basename(path))
 
     monkeypatch.setattr(remover, "send2trash", fake_send2trash)
     return sent
@@ -133,6 +135,17 @@ def test_replaced_photo_is_not_deleted(folder, trash):
     code, out = run("apply", folder, "--yes")
     assert "No photos are marked Remove" in out
     assert trash == [] and (folder / "a2.jpg").exists()
+
+
+def test_photo_restored_from_trash_comes_back_undecided(folder, trash, tmp_path):
+    mark(folder, a1_jpg="Keep", a2_jpg="Remove")
+    run("apply", folder, "--yes")
+    os.replace(tmp_path / "Trash" / "a2.jpg", folder / "a2.jpg")   # the user restores it
+    workflow.process_folder(folder, Settings())
+    with store_of(folder) as store:
+        row = store.group_overview()[0]
+        assert (row["number"], row["present"], row["decided"]) == (1, 2, 1)   # group 1 is back, pending
+        assert store.counts()["to_remove"] == 0
 
 
 def test_failed_deletion_is_reported_and_photo_kept(folder, monkeypatch):

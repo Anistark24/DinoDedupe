@@ -12,6 +12,7 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 - **Code style:** simple, efficient, easy to read for anyone who knows Python. Short docstrings; comments only where the reason isn't obvious. No clever tricks. Ask before refactoring existing code for style.
 - Unused code may stay if a later step will use it.
 - **Explain, then ask:** describe the plan and any design decision, and wait for approval before building something not yet agreed. Record agreed decisions in `v3_architecture.md`.
+- **`v3_architecture.md` and `FILES.md` must always be up to date** with every agreed decision and every file change. This file is only a working reference and is deleted when v3 is finished.
 - **After each step:** add tests for the new code, update `FILES.md` (2–3 lines per new file, one line per test saying why it matters), update the status line in `v3_architecture.md`, then commit.
 - **Git:** one commit per step on the `v3` branch. **No `Co-Authored-By` line** in commit messages. **Never push without asking.**
 - Never touch the user's real photos or real data folder in tests. Tests use `DINODEDUPE_HOME` (set automatically by `tests/conftest.py`). For manual CLI tries, set `DINODEDUPE_HOME` to a temporary folder and copy the base model into its `models\base`, so the real registry stays clean.
@@ -32,6 +33,10 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 
 ### Step 6: `apply`, `reset`, `relink`, `run`
 
+Done before step 6, in its own commit: `huggingface-hub` added to the dependencies, outdated `cli.py` docstring fixed, broken table in `FILES.md` fixed, `.gitattributes` added to the architecture layout. Bug fixed: a changed or replaced photo kept its old decision (`store.sync_scan` now clears it; 2 tests). Review page: ⚠️ for groups with a photo that can't be shown, and a message naming them when only those are left (1 test). 65 tests pass.
+
+`apply` tests should also cover: a replaced photo (same name, different file) is not deleted, because its decision was cleared by `process`.
+
 **New file `src/dinodedupe/remover.py`** (the logic), called from `workflow.py` / `cli.py`.
 
 `dinodedupe apply [folder] [--permanent] [--yes]`
@@ -43,14 +48,14 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
   - its size and mtime still match the database (it was not edited after review) – otherwise skip and say "changed since review, run process and review it again";
   - the resolved path is inside the photo folder.
 - Show a summary: number of photos, total size, Recycle Bin vs permanent. Ask the user to type `YES` (as in v2) unless `--yes`.
-- **Proposed, confirm with the user first:** warn (and require confirmation) when every present photo of a group is marked Remove, since that deletes all copies of that scene.
+- **Agreed:** warn (and require a separate confirmation) when every present photo of a group is marked Remove, since that deletes all copies of that scene.
 - Delete with `send2trash` (default) or `os.remove` (`--permanent`). For each success, in the database: `present = 0` and `decisions.applied_at = now`. Collect failures and print them at the end; a failed photo stays as it was.
 - Afterwards, print what happened, and that groups left with one photo disappear from review automatically.
 - Nothing else is deleted: there are no copies or group folders in v3.
 
 `dinodedupe reset <folder> [--embeddings] [--decisions] [--all]`
 - At least one flag required; otherwise print the options.
-- Ask for confirmation (`typer.confirm`). **Proposed:** also add `--yes` to skip it, like `apply` – confirm with the user.
+- Ask for confirmation (`typer.confirm`). **Agreed:** `--yes` skips it, like `apply`.
 - `--embeddings`: `store.clear_embeddings()`, delete all groups (`replace_groups([])`) and the `group_threshold` / `group_embedding_key` meta values, so the next `process` re-embeds and does a full grouping. Decisions are kept.
 - `--decisions`: `store.clear_decisions()`.
 - `--all`: `library.unregister(folder)` (deletes the folder's database and registry entry).
@@ -91,8 +96,9 @@ Both installers:
 5. Check the install: `dinodedupe --version`, and `dinodedupe status` (shows the embedding device). If the GPU build was chosen but the device is the CPU, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
 6. Print the next steps (`dinodedupe process "<folder>"`), how to switch builds (re-run with `-Gpu`/`-Cpu`), and how to uninstall (`uv tool uninstall dinodedupe`, then delete the data folder).
 
+**Agreed: exact versions from `uv.lock`** (see "Dependencies" in `v3_architecture.md`). Generate `uv.lock` with `uv lock` and commit it. The installers run `uv export --frozen --no-hashes --no-dev -o <temp file>` in the repo folder, then `uv tool install --constraints <temp file> --torch-backend ...`. uv 0.13.13 on this machine has `--constraints`; still verify that it works together with `--torch-backend` (CPU run on this machine) and that the installed versions match the lock (`uv tool list --show-version-specifiers` or `pip list` in the tool environment).
+
 To check during this step:
-- `uv tool install` probably does **not** use `uv.lock`. Decide with the user whether to generate `uv.lock` anyway (for `uv sync` development installs) or rely on the version ranges in `pyproject.toml`.
 - Running `install.ps1` may need `powershell -ExecutionPolicy Bypass -File install.ps1`; document it in the README.
 - Test `install.ps1` on the user's machine with `-Cpu` (the user does not want the CUDA download for now).
 
@@ -102,7 +108,7 @@ To check during this step:
 2. **Ask the user** before removing the v2 files: `detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt` (v2 stays available on `main` / tag `v2.0` on GitHub).
 3. Ask whether to add a `LICENSE` file, and which license.
 4. Set the version in `pyproject.toml` to `3.0.0`.
-5. Final pass: update `FILES.md` and `v3_architecture.md`, run all tests, commit.
+5. Final pass: update `FILES.md` and `v3_architecture.md`, delete this file (`remaining_work.md`) and its rows in `FILES.md`, run all tests, commit.
 6. **Ask the user** before pushing `v3` and merging into `main` (on GitHub via a pull request, or locally then push). Tag the merge `v3.0`.
 
 ## Useful test photos

@@ -106,6 +106,21 @@ def test_all_reviewed_shows_apply_hint(lib):
     assert "dinodedupe apply" in at.success[0].value
 
 
+def test_photo_that_cannot_be_shown_is_explained_at_the_end(lib):
+    (lib.root / "a2.jpg").write_bytes(b"broken")   # group 1 photo breaks after process
+    at = start()
+    assert "a2.jpg: cannot be shown" in at.warning[0].value
+    assert at.selectbox[0].options[0] == "⚠️ Group 1"
+    at.button(key="submit_next").click()
+    at.run()
+    assert at.subheader[0].value.startswith("Group 2")
+    at.button(key="submit_next").click()           # the last group that can be finished
+    at.run()
+    assert not at.success and not at.info          # neither "all reviewed" nor "no other group"
+    assert ("Group 1 is still pending: 1 photo could not be shown (a2.jpg). "
+            "Fix or delete the file, then run: dinodedupe process") in at.warning[0].value
+
+
 def _overview(lib):
     with Store(lib.db_path) as store:
         return store.group_overview()

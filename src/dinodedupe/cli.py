@@ -1,8 +1,7 @@
 """The `dinodedupe` command line.
 
 This module is only the command-line layer: it reads the arguments and calls the
-modules that do the work. In this skeleton every command only prints which build
-step will implement it.
+modules that do the work.
 
 Options that default to None mean "use the saved default" (see `dinodedupe config`).
 """

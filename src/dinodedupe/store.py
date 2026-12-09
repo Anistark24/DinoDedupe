@@ -74,7 +74,7 @@ class SyncResult:
     """What changed in the folder since the last scan (relative paths)."""
     new: list[str] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)    # size or mtime differ, so embedded again
-    returned: list[str] = field(default_factory=list)   # missing before, found again
+    returned: list[str] = field(default_factory=list)   # missing before, found again unchanged
     missing: list[str] = field(default_factory=list)    # present before, not found now
     unchanged: int = 0
 
@@ -136,8 +136,9 @@ class Store:
     def sync_scan(self, files: dict[str, FileInfo]) -> SyncResult:
         """Bring the images table in line with a fresh scan of the folder.
 
-        New photos are added. A photo whose size or mtime changed loses its embedding
-        and leaves its group, so it is embedded and grouped again.
+        New photos are added. A photo whose size or mtime changed (edited, or replaced
+        by another photo with the same name) loses its embedding, its group and its
+        Keep/Remove decision, so it is embedded, grouped and reviewed again.
         Photos that are gone are marked missing; their rows are kept for history.
         """
         result = SyncResult()
@@ -159,13 +160,14 @@ class Store:
                     c.execute(f"UPDATE images SET size = ?, mtime_ns = ?, present = 1, {_CLEAR_EMBEDDING} "
                               "WHERE id = ?", (info.size, info.mtime_ns, row["id"]))
                     c.execute("DELETE FROM group_members WHERE image_id = ?", (row["id"],))
+                    c.execute("DELETE FROM decisions WHERE image_id = ?", (row["id"],))
                 elif was_missing:
                     c.execute("UPDATE images SET present = 1 WHERE id = ?", (row["id"],))
 
-                if was_missing:
-                    result.returned.append(rel)
-                elif modified:
+                if modified:
                     result.changed.append(rel)
+                elif was_missing:
+                    result.returned.append(rel)
                 else:
                     result.unchanged += 1
 

@@ -120,6 +120,21 @@ def test_edited_photo_is_embedded_and_grouped_again(folder):
     assert groups(folder) == {2: ["a2.jpg", "b.jpg"]}   # group 1 has one photo left, so it is hidden
 
 
+def test_edited_photo_must_be_reviewed_again(folder):
+    add(folder, "a1.jpg", [1, 0, 0])
+    add(folder, "a2.jpg", [0.99, 0.1, 0])
+    process(folder)
+    with Store(library.get(folder).db_path) as store:
+        store.save_decisions([(p["id"], "Remove" if p["rel_path"] == "a2.jpg" else "Keep")
+                              for p in store.group_photos(store.group_overview()[0]["id"])])
+    add(folder, "a2.jpg", [0.99, 0.1, 0.0])      # edited: still similar, but the file changed
+    process(folder)
+    with Store(library.get(folder).db_path) as store:
+        row = store.group_overview()[0]
+        assert (row["present"], row["decided"]) == (2, 1)   # pending again: only a1.jpg is decided
+        assert store.counts()["to_remove"] == 0             # the old Remove no longer applies
+
+
 def test_deleted_anchor_still_attracts_new_photos(folder):
     add(folder, "a1.jpg", [1, 0, 0])
     add(folder, "a2.jpg", [0.99, 0.1, 0])

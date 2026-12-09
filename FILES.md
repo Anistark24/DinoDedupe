@@ -27,14 +27,12 @@ What each file does and why the tool needs it. Updated with each build step.
 | `store.py` | The SQLite database of one photo folder: photos, embeddings, groups and their anchors, Keep/Remove decisions. All the state that lets you stop and continue later. |
 | `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
 | `embedder.py` | Turns photos into embeddings: reads and resizes photos in background threads (squash or crop), runs DINOv2 in batches, and saves results every 64 photos so an interrupted run keeps its work. Also picks the device (GPU or CPU). |
-
 | `grouping.py` | The grouping maths on plain arrays: v2's greedy anchor grouping, and matching new photos to existing group anchors. No database code. |
 | `workflow.py` | What `process`, `regroup` and `status` do, step by step: scan, embed what is missing, choose full or incremental grouping, print the summary. Keeps `cli.py` thin. |
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
+| `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
 
-| `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅/⏳), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
-
-Still to come: `remover.py` (step 6), installers (step 8).
+Still to come: `remover.py` (step 6); `install.ps1`, `install.sh`, `.gitattributes` and `uv.lock` (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 
@@ -88,6 +86,7 @@ Shared test setup. Gives every test its own empty data folder (so your real one 
 | `test_rescan_detects_new_changed_missing_returned` | Later scans correctly tell new, changed, missing and returned photos apart. This is what makes "process only new photos" work. |
 | `test_embeddings_roundtrip_and_settings_key` | Embeddings are saved and loaded back exactly, in a fixed order, and photos embedded with other settings are embedded again. |
 | `test_changed_photo_loses_embedding` | An edited photo is embedded again instead of keeping an outdated embedding. |
+| `test_replaced_photo_loses_its_decision` | A different photo saved under the name of a deleted one doesn't take over its Remove choice, so it can't be deleted without being reviewed. |
 | `test_missing_photos_not_loaded` | Deleted photos are left out of grouping but their data is kept. |
 | `test_meta_values` | Values such as the grouping threshold are saved and still there after reopening the database. |
 | `test_failed_transaction_leaves_nothing` | If something fails halfway, none of the half-finished change is saved. This is what makes interrupted runs safe. |
@@ -128,6 +127,7 @@ These use a fake embedder: each test "photo" is a small text file holding its ow
 | `test_changed_threshold_rebuilds_with_message` | A different `--threshold` rebuilds all groups and tells the user why. |
 | `test_regroup_threshold_is_kept_by_next_process` | After tuning with `regroup`, a plain `process` keeps that threshold instead of going back to the default. |
 | `test_edited_photo_is_embedded_and_grouped_again` | An edited photo is embedded again and moves to the group it now matches. |
+| `test_edited_photo_must_be_reviewed_again` | An edited photo loses its old Keep/Remove choice and its group becomes pending again, so the edited version is reviewed before anything is deleted. |
 | `test_deleted_anchor_still_attracts_new_photos` | A group whose anchor photo was deleted still pulls in new matching photos, using the stored anchor embedding. |
 | `test_changed_model_embeds_everything_again` | Changing the model re-embeds every photo, with a message, and regroups. |
 | `test_regroup_before_process_fails_clearly` | `regroup` on a folder with no embeddings gives a clear message instead of a crash. |
@@ -143,3 +143,4 @@ These run the real page with Streamlit's test tool, without a browser, on small 
 | `test_skip_saves_nothing` | Skipping leaves the group for later without saving half-made choices. |
 | `test_progress_is_kept_after_closing` | After closing and reopening, the page continues with the first unfinished group, and a reviewed group shows its saved choices. |
 | `test_all_reviewed_shows_apply_hint` | When every group is done, the page says so and shows the `apply` command to run next. |
+| `test_photo_that_cannot_be_shown_is_explained_at_the_end` | A group with a broken photo is marked ⚠️ and skipped, and at the end the page says which photo blocks it and what to do, so the user isn't left wondering why a group stays pending. |

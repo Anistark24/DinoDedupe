@@ -63,6 +63,20 @@ def test_changed_photo_loses_embedding(store, photo_folder):
     assert [p for _, p in store.needing_embedding(KEY)] == ["a.jpg"]
 
 
+def test_replaced_photo_loses_its_decision(store, photo_folder):
+    store.sync_scan(_scan(photo_folder))
+    store.save_decisions([(i, "Remove") for i, _ in store.needing_embedding(KEY)])
+    (photo_folder / "a.jpg").unlink()                                   # deleted ...
+    store.sync_scan(_scan(photo_folder))
+    (photo_folder / "a.jpg").write_bytes(b"another photo, same name")   # ... and replaced
+    r = store.sync_scan(_scan(photo_folder))
+    assert r.changed == ["a.jpg"] and r.returned == []
+    decided = {row["rel_path"] for row in store.conn.execute(
+        "SELECT rel_path FROM images JOIN decisions ON decisions.image_id = images.id")}
+    assert decided == {"B.JPG", "2024/c.png", "2024/trip/d.webp"}     # the new a.jpg is not marked Remove
+    assert store.counts()["to_remove"] == 3
+
+
 def test_missing_photos_not_loaded(store, photo_folder):
     store.sync_scan(_scan(photo_folder))
     store.save_embeddings([(i, np.ones(8)) for i, _ in store.needing_embedding(KEY)], KEY)

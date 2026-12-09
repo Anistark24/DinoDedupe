@@ -1,0 +1,110 @@
+# DinoDedupe v3: progress and remaining work
+
+Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what every file and test does).
+
+## How to resume in a new session
+
+1. Read `CLAUDE.md` (code style, workflow rules, machine-specific notes), then this file, `v3_architecture.md` and `FILES.md`.
+2. Check the state: `git log --oneline` on the `v3` branch, and run the tests (`dinodedupe_env\Scripts\python.exe -m pytest -q`). All tests should pass before starting.
+3. Continue with the first unfinished step below. Ask the user before starting each step.
+
+### Working rules agreed with the user
+- **Code style:** simple, efficient, easy to read for anyone who knows Python. Short docstrings; comments only where the reason isn't obvious. No clever tricks. Ask before refactoring existing code for style.
+- Unused code may stay if a later step will use it.
+- **Explain, then ask:** describe the plan and any design decision, and wait for approval before building something not yet agreed. Record agreed decisions in `v3_architecture.md`.
+- **After each step:** add tests for the new code, update `FILES.md` (2–3 lines per new file, one line per test saying why it matters), update the status line in `v3_architecture.md`, then commit.
+- **Git:** one commit per step on the `v3` branch. **No `Co-Authored-By` line** in commit messages. **Never push without asking.**
+- Never touch the user's real photos or real data folder in tests. Tests use `DINODEDUPE_HOME` (set automatically by `tests/conftest.py`). For manual CLI tries, set `DINODEDUPE_HOME` to a temporary folder and copy the base model into its `models\base`, so the real registry stays clean.
+
+## Done (steps 1–5)
+
+| Step | What was built |
+|---|---|
+| 1. Package skeleton | `pyproject.toml` (Python 3.12+, `dinodedupe` command), Typer CLI with every planned command, editable install in `dinodedupe_env`. |
+| 2. Settings, registry, store, scanner | `config.py` (defaults ← `config.json` ← CLI flags, validation, `config show/set`), `library.py` (central registry of processed folders, relink support), `store.py` (SQLite: images, embeddings, groups, decisions, meta), `scanner.py` (recursive scan, change detection, skips folder junctions). |
+| 3. Embedder and models | `embedder.py` (same embeddings as v2, verified to cosine 1.00000; photos load in background threads; saves every 64 photos; Ctrl+C keeps finished work; device choice with clear GPU errors), `models.py` (only `config.json` + `model.safetensors` downloaded into `<data dir>\models\<name>`), `model list/download/remove`. |
+| 4. Grouping | `grouping.py` (v2's greedy anchor grouping, verified identical to v2; anchor matching), `workflow.py` (`process`, `regroup`, `status`), `errors.py` (`UserError`). Full vs incremental grouping, per-folder sticky threshold, rebuild with a message on threshold change, edited photos regrouped, groups with < 2 present photos hidden but anchors kept. |
+| 5. Review page | `review_app.py` (Streamlit, same behaviour as v2's reviewer plus resolution/size per photo; listens on localhost only), `review [folder]` with a numbered folder list when no folder is given. |
+
+62 tests pass. Commands that still print "not implemented yet": `apply`, `run`, `reset`, `relink`.
+
+## Remaining work
+
+### Step 6: `apply`, `reset`, `relink`, `run`
+
+**New file `src/dinodedupe/remover.py`** (the logic), called from `workflow.py` / `cli.py`.
+
+`dinodedupe apply [folder] [--permanent] [--yes]`
+- Without a folder: use the same numbered folder chooser as `review` (`_choose_folder` in `cli.py`).
+- Folder must exist (`workflow._existing_library`), otherwise suggest `relink`.
+- Select photos with decision `Remove`, `applied_at IS NULL`, `present = 1`.
+- **Safety checks before deleting** (each skipped photo is listed with the reason):
+  - the file still exists;
+  - its size and mtime still match the database (it was not edited after review) – otherwise skip and say "changed since review, run process and review it again";
+  - the resolved path is inside the photo folder.
+- Show a summary: number of photos, total size, Recycle Bin vs permanent. Ask the user to type `YES` (as in v2) unless `--yes`.
+- **Proposed, confirm with the user first:** warn (and require confirmation) when every present photo of a group is marked Remove, since that deletes all copies of that scene.
+- Delete with `send2trash` (default) or `os.remove` (`--permanent`). For each success, in the database: `present = 0` and `decisions.applied_at = now`. Collect failures and print them at the end; a failed photo stays as it was.
+- Afterwards, print what happened, and that groups left with one photo disappear from review automatically.
+- Nothing else is deleted: there are no copies or group folders in v3.
+
+`dinodedupe reset <folder> [--embeddings] [--decisions] [--all]`
+- At least one flag required; otherwise print the options.
+- Ask for confirmation (`typer.confirm`). **Proposed:** also add `--yes` to skip it, like `apply` – confirm with the user.
+- `--embeddings`: `store.clear_embeddings()`, delete all groups (`replace_groups([])`) and the `group_threshold` / `group_embedding_key` meta values, so the next `process` re-embeds and does a full grouping. Decisions are kept.
+- `--decisions`: `store.clear_decisions()`.
+- `--all`: `library.unregister(folder)` (deletes the folder's database and registry entry).
+- Works even if the photo folder no longer exists (folder argument has no `exists=True`). Never touches photos.
+
+`dinodedupe relink <old> <new>`
+- Call `library.relink(old, new)` and print the result. Errors are `LibraryError` (shown by `_friendly_errors`). Suggest running `process` on the new path to check the photos.
+
+`dinodedupe run <folder> [same options as process]`
+- `workflow.process_folder(...)`, then `workflow.open_review(folder)` if the folder now has at least one group; otherwise say there is nothing to review.
+
+**Tests (`tests/test_remover.py`, plus CLI tests):**
+- trash mode calls `send2trash` (monkeypatch it) and marks photos applied; permanent mode deletes files in a temp folder;
+- edited-after-review and already-missing photos are skipped with a reason;
+- answering anything other than `YES` deletes nothing; `--yes` skips the question;
+- after `apply`, `status` counts and the review overview are updated; a group left with one photo is hidden;
+- `reset` each flag; `--all` removes the registry entry and database but not the photos;
+- `relink` via the CLI;
+- `run` calls process then review (monkeypatch `open_review`).
+Use `typer.testing.CliRunner` for CLI tests.
+
+### Step 7: end-to-end and CLI tests
+
+- `tests/test_cli.py` with `CliRunner`: every command's happy path and its main error message (unknown folder, unprocessed folder, bad option values, `--version`, `config show/set`, `model list`).
+- One full scenario with the fake embedder: process → save decisions → apply → add photos → process (incremental) → review folder list text → status.
+- Optional slow test with the real base model, skipped automatically when the model isn't downloaded (`pytest.mark.skipif(not models.is_downloaded("base"))`): embed a few generated near-duplicate photos and check they group at 0.95 (see "Useful test photos" below).
+- Update `FILES.md` with every new test.
+
+### Step 8: installers
+
+Files: `install.ps1` (Windows), `install.sh` (macOS/Linux, written carefully but untested), `.gitattributes` (`*.sh text eol=lf`, so bash scripts keep Unix line endings on Windows checkouts).
+
+Both installers:
+1. Install `uv` if missing (`irm https://astral.sh/uv/install.ps1 | iex` / `curl -LsSf https://astral.sh/uv/install.sh | sh`), and make it usable in the same session.
+2. Choose the PyTorch build: if `nvidia-smi` works, **ask** "GPU version (about 2.5 GB, much faster) or CPU version (about 200 MB)?"; otherwise CPU. Switches `-Gpu` / `-Cpu` (`--gpu` / `--cpu`) skip the question. On macOS use the default build (it uses the Apple GPU).
+3. `uv tool install --python 3.12 --torch-backend auto|cpu --reinstall <repo folder>` (verified that `uv tool install` accepts `--torch-backend`; uv 0.13). Consider offering the `heic` extra.
+4. Make sure the uv tools folder is on PATH (`uv tool update-shell`), and tell the user to open a new terminal if needed.
+5. Check the install: `dinodedupe --version`, and `dinodedupe status` (shows the embedding device). If the GPU build was chosen but the device is the CPU, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
+6. Print the next steps (`dinodedupe process "<folder>"`), how to switch builds (re-run with `-Gpu`/`-Cpu`), and how to uninstall (`uv tool uninstall dinodedupe`, then delete the data folder).
+
+To check during this step:
+- `uv tool install` probably does **not** use `uv.lock`. Decide with the user whether to generate `uv.lock` anyway (for `uv sync` development installs) or rely on the version ranges in `pyproject.toml`.
+- Running `install.ps1` may need `powershell -ExecutionPolicy Bypass -File install.ps1`; document it in the README.
+- Test `install.ps1` on the user's machine with `-Cpu` (the user does not want the CUDA download for now).
+
+### Step 9: README, clean-up, merge
+
+1. **Rewrite `README.md`** for end users: what DinoDedupe does; how it works (embed → group → review → apply); install step by step (git clone, run the installer, GPU/CPU choice); quick start (`process`, `review`, `apply`, or `run`); every command with examples; tuning the threshold with `regroup`; where data and models are stored; moving a folder (`relink`); uninstalling; limitations (greedy grouping, formats, HEIC extra); project history (v1: copy/move workflow; v2: Streamlit review with CSV files; v3: one CLI, SQLite, incremental); acknowledgements (DINOv2, Apache 2.0).
+2. **Ask the user** before removing the v2 files: `detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt` (v2 stays available on `main` / tag `v2.0` on GitHub).
+3. Ask whether to add a `LICENSE` file, and which license.
+4. Set the version in `pyproject.toml` to `3.0.0`.
+5. Final pass: update `FILES.md` and `v3_architecture.md`, run all tests, commit.
+6. **Ask the user** before pushing `v3` and merging into `main` (on GitHub via a pull request, or locally then push). Tag the merge `v3.0`.
+
+## Useful test photos
+
+Real photos must not be used for testing. Generated images work: draw ~12 random coloured shapes on a 1600×1200 canvas per "scene", save 3 variants per scene (crop shifted by 20–40 px, brightness +8% each), plus a few unrelated scenes. With the base model at 336 px these group correctly at threshold **0.95** (all generated scenes look alike to DINOv2 at 0.65–0.8, which is expected for synthetic images, not a bug).

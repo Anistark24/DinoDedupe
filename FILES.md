@@ -9,6 +9,7 @@ What each file does and why the tool needs it. Updated with each build step.
 | `pyproject.toml` | Defines the package: name, version, Python 3.12+, dependencies, and the `dinodedupe` command. `pip install -e .` and the installers read it. |
 | `v3_architecture.md` | The agreed design of v3: commands, state, grouping, defaults, installers. The reference for the build. |
 | `FILES.md` | This file: a short guide to every file and test. |
+| `remaining_work.md` | What is done, the working rules, and a detailed description of the remaining build steps, so a new session can resume the work. |
 | `.gitignore` | Keeps the virtual environment, caches, editor settings and `CLAUDE.md` out of git. |
 | `CLAUDE.md` | Personal instructions for Claude Code (code style, workflow). Not uploaded to GitHub. |
 | `dinodedupe_env/` | The development virtual environment. Not uploaded. |

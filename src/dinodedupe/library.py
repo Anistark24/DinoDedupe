@@ -17,9 +17,10 @@ from datetime import datetime
 from pathlib import Path
 
 from dinodedupe.config import data_dir
+from dinodedupe.errors import UserError
 
 
-class LibraryError(Exception):
+class LibraryError(UserError):
     """A folder is not registered, or a registry operation is not possible."""
 
 

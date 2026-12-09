@@ -21,6 +21,7 @@ from transformers.utils import logging as hf_logging
 
 from dinodedupe import models
 from dinodedupe.config import Settings
+from dinodedupe.errors import UserError
 
 hf_logging.set_verbosity_error()      # hide transformers' info messages
 hf_logging.disable_progress_bar()     # and its "Loading weights" bar
@@ -38,7 +39,7 @@ STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 SAVE_EVERY = 64   # embeddings are written to the database in groups of this many photos
 
 
-class DeviceError(RuntimeError):
+class DeviceError(UserError):
     """The requested device can't be used."""
 
 

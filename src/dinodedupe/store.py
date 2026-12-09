@@ -4,7 +4,8 @@ Tables
 ------
 images         one row per photo ever found: relative path, size, mtime, whether it
                is still present, and its embedding with the settings key it was made with
-groups         one row per group: its number (group 1, 2, ...) and its anchor photo
+groups         one row per group: its number (group 1, 2, ...), its anchor photo and a
+               copy of the anchor's embedding (still usable if the anchor is deleted)
 group_members  which group each photo belongs to (a photo is in at most one group)
 decisions      Keep / Remove per photo, and when a Remove was applied
 meta           key/value pairs: schema version, settings the current groups were built with
@@ -42,10 +43,11 @@ CREATE TABLE IF NOT EXISTS images (
     embedded_at   TEXT
 );
 CREATE TABLE IF NOT EXISTS groups (
-    id         INTEGER PRIMARY KEY,
-    number     INTEGER NOT NULL UNIQUE,
-    anchor_id  INTEGER NOT NULL REFERENCES images(id),
-    created_at TEXT    NOT NULL
+    id               INTEGER PRIMARY KEY,
+    number           INTEGER NOT NULL UNIQUE,
+    anchor_id        INTEGER NOT NULL REFERENCES images(id),
+    anchor_embedding BLOB    NOT NULL,
+    created_at       TEXT    NOT NULL
 );
 CREATE TABLE IF NOT EXISTS group_members (
     image_id INTEGER PRIMARY KEY REFERENCES images(id),
@@ -134,7 +136,8 @@ class Store:
     def sync_scan(self, files: dict[str, FileInfo]) -> SyncResult:
         """Bring the images table in line with a fresh scan of the folder.
 
-        New photos are added. A photo whose size or mtime changed loses its embedding.
+        New photos are added. A photo whose size or mtime changed loses its embedding
+        and leaves its group, so it is embedded and grouped again.
         Photos that are gone are marked missing; their rows are kept for history.
         """
         result = SyncResult()
@@ -155,6 +158,7 @@ class Store:
                 if modified:
                     c.execute(f"UPDATE images SET size = ?, mtime_ns = ?, present = 1, {_CLEAR_EMBEDDING} "
                               "WHERE id = ?", (info.size, info.mtime_ns, row["id"]))
+                    c.execute("DELETE FROM group_members WHERE image_id = ?", (row["id"],))
                 elif was_missing:
                     c.execute("UPDATE images SET present = 1 WHERE id = ?", (row["id"],))
 
@@ -203,6 +207,67 @@ class Store:
         with self.transaction() as c:
             return c.execute(f"UPDATE images SET {_CLEAR_EMBEDDING} WHERE embedding IS NOT NULL").rowcount
 
+    # ----------------------------------------------------------------------- groups
+
+    def group_anchors(self) -> tuple[list[int], np.ndarray]:
+        """(group ids, anchor embeddings) of all groups, in group number order."""
+        rows = self.conn.execute("SELECT id, anchor_embedding FROM groups ORDER BY number").fetchall()
+        if not rows:
+            return [], np.zeros((0, 0), dtype=np.float32)
+        return [row["id"] for row in rows], np.stack([np.frombuffer(row["anchor_embedding"], dtype=np.float32)
+                                                       for row in rows])
+
+    def grouped_ids(self) -> set[int]:
+        return {row["image_id"] for row in self.conn.execute("SELECT image_id FROM group_members")}
+
+    def extend_groups(self, joins, groups) -> None:
+        """Add photos to existing groups and create new groups, in one transaction.
+
+        `joins` is [(image_id, group_id), ...]. `groups` is [(anchor_id, anchor_vector,
+        member_ids), ...] with the anchor in member_ids; they are numbered after the existing ones.
+        """
+        with self.transaction() as c:
+            c.executemany("INSERT INTO group_members (image_id, group_id) VALUES (?, ?)",
+                          [(int(i), int(g)) for i, g in joins])
+            self._insert_groups(c, groups)
+
+    def replace_groups(self, groups) -> None:
+        """Delete all groups and create `groups` (numbered from 1), in one transaction."""
+        with self.transaction() as c:
+            c.execute("DELETE FROM group_members")
+            c.execute("DELETE FROM groups")
+            self._insert_groups(c, groups)
+
+    def _insert_groups(self, c, groups) -> None:
+        now = _now()
+        number = c.execute("SELECT COALESCE(MAX(number), 0) FROM groups").fetchone()[0]
+        for anchor_id, anchor_vector, member_ids in groups:
+            number += 1
+            group_id = c.execute(
+                "INSERT INTO groups (number, anchor_id, anchor_embedding, created_at) VALUES (?, ?, ?, ?)",
+                (number, int(anchor_id), np.asarray(anchor_vector, dtype=np.float32).tobytes(), now)).lastrowid
+            c.executemany("INSERT INTO group_members (image_id, group_id) VALUES (?, ?)",
+                          [(int(i), group_id) for i in member_ids])
+
+    def group_overview(self) -> list[sqlite3.Row]:
+        """Per group: id, number, present (photos still in the folder) and decided (of those,
+        how many have a decision). Groups with fewer than 2 present photos are left out:
+        there is nothing left to compare in them."""
+        return self.conn.execute(
+            "SELECT g.id, g.number, SUM(i.present) AS present, "
+            "SUM(i.present = 1 AND d.image_id IS NOT NULL) AS decided "
+            "FROM groups g JOIN group_members m ON m.group_id = g.id JOIN images i ON i.id = m.image_id "
+            "LEFT JOIN decisions d ON d.image_id = i.id "
+            "GROUP BY g.id HAVING SUM(i.present) >= 2 ORDER BY g.number").fetchall()
+
+    def group_photos(self, group_id: int) -> list[str]:
+        """Relative paths of the present photos in a group, anchor first."""
+        rows = self.conn.execute(
+            "SELECT i.rel_path FROM group_members m JOIN images i ON i.id = m.image_id "
+            "JOIN groups g ON g.id = m.group_id WHERE m.group_id = ? AND i.present = 1 "
+            "ORDER BY i.id != g.anchor_id, i.rel_path", (group_id,))
+        return [row["rel_path"] for row in rows]
+
     # ----------------------------------------------------------------------- decisions
 
     def clear_decisions(self) -> int:
@@ -219,7 +284,6 @@ class Store:
             "present": self._count("SELECT COUNT(*) FROM images WHERE present = 1"),
             "missing": self._count("SELECT COUNT(*) FROM images WHERE present = 0"),
             "embedded": self._count("SELECT COUNT(*) FROM images WHERE present = 1 AND embedding IS NOT NULL"),
-            "groups": self._count("SELECT COUNT(*) FROM groups"),
             "decided": self._count("SELECT COUNT(*) FROM decisions"),
             "to_remove": self._count(
                 "SELECT COUNT(*) FROM decisions d JOIN images i ON i.id = d.image_id "

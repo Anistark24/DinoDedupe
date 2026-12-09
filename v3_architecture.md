@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–3 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–4 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status).
 
 ## Goal
 
@@ -40,7 +40,9 @@ DinoDedupe/
     ├── scanner.py            # file discovery + change detection (size / mtime), missing files
     ├── embedder.py           # DINOv2 loading + batched inference, parallel image loading
     ├── models.py             # list / download / remove the small, base and large models
-    ├── grouping.py           # greedy anchor grouping (full) + incremental grouping
+    ├── grouping.py           # greedy anchor grouping (full) + matching new photos to anchors
+    ├── workflow.py           # the steps of process / regroup / status
+    ├── errors.py             # UserError: problems shown as a one-line message
     ├── remover.py            # applies Remove decisions
     └── review_app.py         # Streamlit review UI
 ```
@@ -52,7 +54,7 @@ State is everything the tool remembers about a photo folder between commands. It
 | Table | Contents |
 |---|---|
 | `images` | relative path, size, mtime, embedding (blob), settings key (model + image_size + resize_mode), present/missing |
-| `groups` | group number, **anchor image** |
+| `groups` | group number, **anchor image**, and a copy of the anchor's embedding (still usable if the anchor photo is deleted or edited) |
 | `group_members` | which images belong to which group |
 | `decisions` | image, Keep/Remove, timestamp, and when `apply` carried out a Remove (`applied_at`) |
 | `meta` | schema version, and the settings (threshold, embedding key) the current groups were built with |
@@ -101,6 +103,10 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 2. The remaining new photos plus the old ungrouped photos run through the greedy algorithm. A new group must contain at least one new photo, because old ungrouped photos are already known to be below threshold with each other.
 3. Existing group numbers never change. New groups get the next numbers.
 4. If an anchor photo was deleted by `apply`, its stored embedding still serves as the group's reference.
+
+**Which threshold is used:** `--threshold` if given; otherwise the threshold the folder was last grouped with (so a value chosen with `regroup` sticks); for a new folder, the `threshold` setting.
+
+**Edited photos** leave their group and are embedded and placed again. **Groups with fewer than 2 present photos** (e.g. after `apply`) are hidden from review and status, but keep their anchor, so a new matching photo brings the group back.
 
 **Changed threshold:** the threshold and embedding key the current groups were built with are stored in `meta`. If `process` runs with a different threshold, it rebuilds all groups (no re-embedding is needed) and says so, e.g. "Threshold changed from 0.65 to 0.7: rebuilding all groups (your decisions are kept)". Group numbers may change; decisions are stored per photo, so none are lost.
 

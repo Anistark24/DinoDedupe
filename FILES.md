@@ -27,7 +27,11 @@ What each file does and why the tool needs it. Updated with each build step.
 | `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
 | `embedder.py` | Turns photos into embeddings: reads and resizes photos in background threads (squash or crop), runs DINOv2 in batches, and saves results every 64 photos so an interrupted run keeps its work. Also picks the device (GPU or CPU). |
 
-Still to come: `grouping.py` (step 4), `review_app.py` (step 5), `remover.py` (step 6), installers (step 8).
+| `grouping.py` | The grouping maths on plain arrays: v2's greedy anchor grouping, and matching new photos to existing group anchors. No database code. |
+| `workflow.py` | What `process`, `regroup` and `status` do, step by step: scan, embed what is missing, choose full or incremental grouping, print the summary. Keeps `cli.py` thin. |
+| `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
+
+Still to come: `review_app.py` (step 5), `remover.py` (step 6), installers (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 
@@ -100,3 +104,28 @@ These use a tiny DINOv2 with random weights, built on the spot, so no download i
 | `test_interrupt_keeps_finished_work` | Pressing Ctrl+C still saves the photos already embedded, so the next run continues from there. |
 | `test_models_not_downloaded_in_fresh_data_dir` | A new installation correctly reports no models downloaded. |
 | `test_model_remove_deletes_folder` | `model remove` deletes the model's files and reports the space freed. |
+
+### `test_grouping.py`: grouping maths
+| Test | Why it matters |
+|---|---|
+| `test_same_groups_as_v2` | The new grouping gives exactly the same groups as v2's code (copied into the test) on random data at three thresholds, so v3 finds the same duplicates v2 did. |
+| `test_anchor_first_and_unmatched_left_out` | Each group lists its anchor first, and photos with no match are not put in a group. |
+| `test_no_photos` | An empty folder doesn't cause an error. |
+| `test_normalise_handles_zero_vector` | Vectors are scaled to length 1 correctly, and an all-zero vector doesn't cause a division by zero. |
+| `test_best_anchor` | A new photo is matched to the most similar group anchor, or to none if all are below the threshold. |
+
+### `test_workflow.py`: process, regroup and status end to end
+These use a fake embedder: each test "photo" is a small text file holding its own embedding, so the test decides which photos are similar.
+
+| Test | Why it matters |
+|---|---|
+| `test_first_process_groups_similar_photos` | The first `process` groups similar photos and leaves the others out. |
+| `test_new_photos_join_existing_groups_or_form_new_ones` | Incremental grouping: a new photo joins the group whose anchor it matches, another forms a new group with an old ungrouped photo, and group numbers stay the same. |
+| `test_decisions_survive_regrouping` | Keep/Remove choices are not lost when the groups are rebuilt. |
+| `test_changed_threshold_rebuilds_with_message` | A different `--threshold` rebuilds all groups and tells the user why. |
+| `test_regroup_threshold_is_kept_by_next_process` | After tuning with `regroup`, a plain `process` keeps that threshold instead of going back to the default. |
+| `test_edited_photo_is_embedded_and_grouped_again` | An edited photo is embedded again and moves to the group it now matches. |
+| `test_deleted_anchor_still_attracts_new_photos` | A group whose anchor photo was deleted still pulls in new matching photos, using the stored anchor embedding. |
+| `test_changed_model_embeds_everything_again` | Changing the model re-embeds every photo, with a message, and regroups. |
+| `test_regroup_before_process_fails_clearly` | `regroup` on a folder with no embeddings gives a clear message instead of a crash. |
+| `test_status_and_details` | The summary, `--details` list and `status` output show the right numbers. |

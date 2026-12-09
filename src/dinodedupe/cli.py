@@ -7,13 +7,15 @@ step will implement it.
 Options that default to None mean "use the saved default" (see `dinodedupe config`).
 """
 
+from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
 
-from dinodedupe import __version__, config, models
+from dinodedupe import __version__, config, models, workflow
+from dinodedupe.errors import UserError
 
 app = typer.Typer(
     name="dinodedupe",
@@ -97,12 +99,29 @@ def main(
 
 # --------------------------------------------------------------------------- commands
 
+@contextmanager
+def _friendly_errors():
+    """Show problems the user can fix as one line instead of a traceback."""
+    try:
+        yield
+    except UserError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1)
+    except KeyboardInterrupt:
+        typer.echo("\nStopped. Everything finished so far is saved; run the same command again to continue.",
+                   err=True)
+        raise typer.Exit(130)
+
+
 @app.command()
 def process(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt = None,
             image_size: ImageSize = None, resize_mode: ResizeOpt = None,
             device: DeviceOpt = None, batch_size: BatchSize = None) -> None:
     """Find new or changed photos, embed them and group similar photos."""
-    _todo(4, "process")
+    with _friendly_errors():
+        settings = config.resolve(threshold=threshold, model=model, image_size=image_size,
+                                  resize_mode=resize_mode, device=device, batch_size=batch_size)
+        workflow.process_folder(folder, settings, threshold)
 
 
 @app.command()
@@ -126,13 +145,16 @@ def regroup(
     details: Annotated[bool, typer.Option("--details", help="List the photos in each group.")] = False,
 ) -> None:
     """Rebuild all groups from the stored embeddings (no model needed). Use it to tune the threshold."""
-    _todo(4, "regroup")
+    with _friendly_errors():
+        settings = config.resolve(threshold=threshold)
+        workflow.regroup_folder(folder, threshold, settings, details)
 
 
 @app.command()
 def status(folder: OptionalFolder = None) -> None:
     """Show photos found, embedded and missing, groups reviewed, and photos marked for removal."""
-    _todo(4, "status")
+    with _friendly_errors():
+        workflow.print_status(folder, config.resolve())
 
 
 @app.command()

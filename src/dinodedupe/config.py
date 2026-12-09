@@ -10,6 +10,8 @@ import sys
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
+from dinodedupe.errors import UserError
+
 APP_NAME = "DinoDedupe"
 
 MODEL_CHOICES = ("small", "base", "large")
@@ -48,7 +50,7 @@ HELP = {
 }
 
 
-class SettingsError(ValueError):
+class SettingsError(UserError):
     """A setting has an invalid name or value."""
 
 

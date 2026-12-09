@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dinodedupe"
+version = "3.0.0.dev0"
+description = "Find near-duplicate photos with DINOv2 and choose which ones to keep."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Anistark24" }]
+dependencies = [
+    "torch>=2.5",
+    "transformers>=5.0",
+    "numpy>=2.0",
+    "pillow>=11.0",
+    "streamlit>=1.40",
+    "send2trash>=1.8",
+    "tqdm>=4.66",
+    "typer>=0.15",
+]
+
+[project.optional-dependencies]
+heic = ["pillow-heif>=0.18"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+dinodedupe = "dinodedupe.cli:app"
+
+[project.urls]
+Repository = "https://github.com/Anistark24/DinoDedupe"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dinodedupe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

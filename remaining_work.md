@@ -29,8 +29,9 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 
 | Fixes before step 6 | Changed or replaced photos lose their old decision; review page marks groups with a photo that can't be shown (⚠️) and explains them at the end; `huggingface-hub` declared. |
 | 6. apply, reset, relink, run | `remover.py` (checks and deletion), the four commands in `workflow.py` / `cli.py`, `reset --yes`, `tests/test_remover.py`. `reset --embeddings` keeps the folder's threshold. `review` now checks the grouping key (cleared by `reset --embeddings`) instead of the threshold. A photo restored after `apply` comes back undecided. `--yes` skips only the first `apply` question; whole groups need `--allow-whole-groups`. |
+| Help texts | Every option's `--help` gives its possible values and default; plain help layout (no misleading `<bool>`), fits 80 columns; `config set --help` lists every setting. `tests/test_cli.py` started (3 help tests). |
 
-82 tests pass. Every command is implemented.
+85 tests pass. Every command is implemented.
 
 ## Remaining work
 
@@ -82,7 +83,7 @@ Use `typer.testing.CliRunner` for CLI tests.
 
 ### Step 7: end-to-end and CLI tests
 
-- `tests/test_cli.py` with `CliRunner`: every command's happy path and its main error message (unknown folder, unprocessed folder, bad option values, `--version`, `config show/set`, `model list`).
+- Extend `tests/test_cli.py` (it already has the help-text tests) with `CliRunner`: every command's happy path and its main error message (unknown folder, unprocessed folder, bad option values, `--version`, `config show/set`, `model list`).
 - One full scenario with the fake embedder: process → save decisions → apply → add photos → process (incremental) → review folder list text → status.
 - Optional slow test with the real base model, skipped automatically when the model isn't downloaded (`pytest.mark.skipif(not models.is_downloaded("base"))`): embed a few generated near-duplicate photos and check they group at 0.95 (see "Useful test photos" below).
 - Update `FILES.md` with every new test.

@@ -122,6 +122,8 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 
 `<folder>` is always the **photo folder**, the same path for every command.
 
+Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal.
+
 | Command | What it does |
 |---|---|
 | `dinodedupe process <folder> [--threshold --model small/base/large --image-size --resize-mode crop/squash --device auto/cpu/cuda/mps --batch-size]` | Scan; embed only new, changed or settings-mismatched photos; group (incrementally when possible); keep existing decisions |

@@ -45,7 +45,7 @@ HELP = {
     "image_size": "pixels the model sees, a multiple of 14 (not the photo quality)",
     "resize_mode": "squash (whole photo) or crop (centre square)",
     "device": "auto, cpu, cuda (NVIDIA GPU) or mps (Apple GPU)",
-    "batch_size": "photos the model processes at once",
+    "batch_size": "photos the model processes at once (1 or more)",
     "extensions": "file types to look for, comma separated, e.g. .jpg,.png,.heic",
 }
 

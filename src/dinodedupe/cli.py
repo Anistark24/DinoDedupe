@@ -17,14 +17,20 @@ import typer
 from dinodedupe import __version__, config, models, workflow
 from dinodedupe.errors import UserError
 
+# rich_markup_mode=None: plain help text. The boxed (rich) layout shows "<bool>" after
+# on/off options such as --yes, as if they took a value.
 app = typer.Typer(
     name="dinodedupe",
     help="Find near-duplicate photos with DINOv2 and choose which ones to keep.",
     no_args_is_help=True,
     add_completion=False,
+    rich_markup_mode=None,
+    context_settings={"max_content_width": 120},   # use the width of wide terminals (default: 80)
 )
-config_app = typer.Typer(help="Show or change the saved default settings.", no_args_is_help=True)
-model_app = typer.Typer(help="List, download or remove the DINOv2 models.", no_args_is_help=True)
+config_app = typer.Typer(help="Show or change the saved default settings.", no_args_is_help=True,
+                         rich_markup_mode=None)
+model_app = typer.Typer(help="List, download or remove the DINOv2 models.", no_args_is_help=True,
+                        rich_markup_mode=None)
 app.add_typer(config_app, name="config")
 app.add_typer(model_app, name="model")
 
@@ -61,22 +67,37 @@ OptionalFolder = Annotated[
     typer.Argument(help="Your photo folder. Leave out to choose from the processed folders.",
                    file_okay=False, resolve_path=True),
 ]
+SAVED = " Default: the saved setting (see 'dinodedupe config show')."
 Threshold = Annotated[
     Optional[float],
     typer.Option("--threshold", "-t", min=0.0, max=1.0,
-                 help="Minimum similarity (0-1) for photos to be grouped. Higher = stricter."),
+                 help="Minimum similarity (0-1) for photos to be grouped. Higher = stricter, e.g. 0.6-0.7. "
+                      "Default: the threshold the folder was last grouped with, else the saved setting."),
 ]
-ModelOpt = Annotated[Optional[ModelChoice], typer.Option(help="DINOv2 model size.")]
+ModelOpt = Annotated[
+    Optional[ModelChoice],
+    typer.Option(help="DINOv2 model size: small (about 90 MB), base (350 MB) or large (1.2 GB). "
+                      "Downloaded the first time it is used." + SAVED),
+]
 ImageSize = Annotated[
     Optional[int],
-    typer.Option(min=14, help="Side length in pixels the model sees (multiple of 14). Not the photo quality."),
+    typer.Option(min=14, help="Side length in pixels the model sees: a multiple of 14, e.g. 224, 336, 448 "
+                              "or 518. Not the photo quality." + SAVED),
 ]
 ResizeOpt = Annotated[
     Optional[ResizeMode],
-    typer.Option(help="squash = whole photo, slightly stretched; crop = centre square only."),
+    typer.Option(help="squash = whole photo, slightly stretched; crop = centre square only." + SAVED),
 ]
-DeviceOpt = Annotated[Optional[Device], typer.Option(help="Where the model runs.")]
-BatchSize = Annotated[Optional[int], typer.Option(min=1, help="Photos the model processes at once.")]
+DeviceOpt = Annotated[
+    Optional[Device],
+    typer.Option(help="Where the model runs: auto (NVIDIA GPU, then Apple GPU, then CPU), cpu, "
+                      "cuda (NVIDIA GPU) or mps (Apple GPU)." + SAVED),
+]
+BatchSize = Annotated[
+    Optional[int],
+    typer.Option(min=1, help="Photos the model processes at once (1 or more). Higher can be faster "
+                             "but uses more memory." + SAVED),
+]
 
 
 def _version_callback(value: bool) -> None:
@@ -113,7 +134,11 @@ def _friendly_errors():
 def process(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt = None,
             image_size: ImageSize = None, resize_mode: ResizeOpt = None,
             device: DeviceOpt = None, batch_size: BatchSize = None) -> None:
-    """Find new or changed photos, embed them and group similar photos."""
+    """Embed new or changed photos and group similar ones.
+
+    Only photos that are new, edited or embedded with other settings are embedded.
+    Your earlier Keep/Remove choices are kept.
+    """
     with _friendly_errors():
         settings = config.resolve(threshold=threshold, model=model, image_size=image_size,
                                   resize_mode=resize_mode, device=device, batch_size=batch_size)
@@ -122,7 +147,11 @@ def process(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt
 
 @app.command()
 def review(folder: OptionalFolder = None) -> None:
-    """Open the review page in the browser to choose Keep or Remove for each group."""
+    """Open the review page to choose Keep or Remove per photo.
+
+    The page opens in your browser and shows one group at a time. Choices are saved
+    when you submit a group, so you can stop and continue later.
+    """
     with _friendly_errors():
         workflow.open_review(folder or _choose_folder())
 
@@ -145,7 +174,10 @@ def _choose_folder() -> Path:
 def run(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt = None,
         image_size: ImageSize = None, resize_mode: ResizeOpt = None,
         device: DeviceOpt = None, batch_size: BatchSize = None) -> None:
-    """Run 'process' and then 'review' for a folder."""
+    """Run 'process' and then 'review' for a folder.
+
+    The review page is opened only if duplicate groups were found.
+    """
     with _friendly_errors():
         settings = config.resolve(threshold=threshold, model=model, image_size=image_size,
                                   resize_mode=resize_mode, device=device, batch_size=batch_size)
@@ -158,15 +190,26 @@ def regroup(
     threshold: Threshold = None,
     details: Annotated[bool, typer.Option("--details", help="List the photos in each group.")] = False,
 ) -> None:
-    """Rebuild all groups from the stored embeddings (no model needed). Use it to tune the threshold."""
+    """Regroup with a new threshold, without running the model.
+
+    All groups are rebuilt from the stored embeddings, so it is fast. Prints how many groups were found; the
+    threshold used is kept for this folder. Keep/Remove choices are kept.
+    """
     with _friendly_errors():
         settings = config.resolve(threshold=threshold)
         workflow.regroup_folder(folder, threshold, settings, details)
 
 
 @app.command()
-def status(folder: OptionalFolder = None) -> None:
-    """Show photos found, embedded and missing, groups reviewed, and photos marked for removal."""
+def status(
+    folder: Annotated[Optional[Path], typer.Argument(help="Your photo folder. Leave out to show every processed folder.",
+                                                     file_okay=False, resolve_path=True)] = None,
+) -> None:
+    """Show photos, groups and review progress of processed folders.
+
+    Per folder: photos found, embedded and missing; groups reviewed and pending;
+    photos marked for removal. Also shows the device used for embedding (CPU or GPU).
+    """
     with _friendly_errors():
         workflow.print_status(folder, config.resolve())
 
@@ -174,15 +217,21 @@ def status(folder: OptionalFolder = None) -> None:
 @app.command()
 def apply(
     folder: OptionalFolder = None,
-    permanent: Annotated[bool, typer.Option("--permanent",
-                                            help="Delete for good instead of sending to the Recycle Bin.")] = False,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation before deleting.")] = False,
+    permanent: Annotated[bool, typer.Option(
+        "--permanent", help="Delete for good instead of sending to the Recycle Bin.")] = False,
+    yes: Annotated[bool, typer.Option(
+        "--yes", "-y", help="Don't ask 'Type YES to delete them' before deleting.")] = False,
     allow_whole_groups: Annotated[bool, typer.Option(
         "--allow-whole-groups",
-        help="Also delete groups in which every photo is marked Remove without asking again. "
+        help="Don't ask again before deleting groups in which every photo is marked Remove. "
              "Not included in --yes.")] = False,
 ) -> None:
-    """Delete the photos you marked Remove (to the Recycle Bin unless --permanent)."""
+    """Delete the photos you marked Remove.
+
+    They go to the Recycle Bin unless --permanent is given. Photos that were edited
+    or deleted since review are skipped. If every photo of a group is marked Remove,
+    a second YES is asked.
+    """
     with _friendly_errors():
         workflow.apply_folder(folder or _choose_folder(), permanent, yes, allow_whole_groups)
 
@@ -191,12 +240,19 @@ def apply(
 def reset(
     folder: Annotated[Path, typer.Argument(help="The photo folder whose stored data is cleared.",
                                            file_okay=False, resolve_path=True)],
-    embeddings: Annotated[bool, typer.Option("--embeddings", help="Clear embeddings (re-embed on next process).")] = False,
-    decisions: Annotated[bool, typer.Option("--decisions", help="Clear Keep/Remove choices.")] = False,
-    all_: Annotated[bool, typer.Option("--all", help="Clear everything stored for this folder.")] = False,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")] = False,
+    embeddings: Annotated[bool, typer.Option(
+        "--embeddings", help="Clear the embeddings and groups: the next process embeds and groups again. "
+                             "Keep/Remove choices are kept.")] = False,
+    decisions: Annotated[bool, typer.Option("--decisions", help="Clear the Keep/Remove choices.")] = False,
+    all_: Annotated[bool, typer.Option(
+        "--all", help="Clear everything stored for this folder and remove it from "
+                      "the list of processed folders.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask for confirmation.")] = False,
 ) -> None:
-    """Clear stored data for one folder. Your photos are never touched."""
+    """Clear stored data for one folder. Your photos are never touched.
+
+    Give at least one of --embeddings, --decisions or --all.
+    """
     with _friendly_errors():
         workflow.reset_folder(folder, embeddings, decisions, all_, yes)
 
@@ -207,7 +263,11 @@ def relink(
     new: Annotated[Path, typer.Argument(help="The folder's new location.", exists=True,
                                         file_okay=False, resolve_path=True)],
 ) -> None:
-    """Point a processed folder at its new location after it was moved or renamed."""
+    """Point a processed folder at its new location.
+
+    Use it after the folder was moved or renamed: the stored embeddings, groups and
+    Keep/Remove choices are kept.
+    """
     with _friendly_errors():
         workflow.relink_folder(old, new)
 
@@ -229,10 +289,20 @@ def config_show() -> None:
     typer.echo("Change one with: dinodedupe config set <name> <value>   ('default' restores the default)")
 
 
-@config_app.command("set")
-def config_set(key: Annotated[str, typer.Argument(help="Setting name, e.g. threshold.")],
+def _config_set_help() -> str:
+    # "\b" keeps the line breaks of the list below in the help output.
+    lines = []
+    for name in config.SETTING_NAMES:
+        lines.append(f"  {name:<12} {config.HELP[name]}")
+        lines.append(f"  {'':<12} default: {_fmt(getattr(config.DEFAULTS, name))}")
+    return ("Change a saved default setting. Options given to a command override it for that run.\n\n"
+            "Settings and their values:\n\n\b\n" + "\n".join(lines) + "\n\n"
+            "Example: dinodedupe config set threshold 0.7")
+
+
+@config_app.command("set", help=_config_set_help())
+def config_set(key: Annotated[str, typer.Argument(help="Setting name: " + ", ".join(config.SETTING_NAMES) + ".")],
                value: Annotated[str, typer.Argument(help="New value, or 'default' to restore the default.")]) -> None:
-    """Change a saved default setting."""
     try:
         new = config.set_value(key, value)
     except config.SettingsError as exc:

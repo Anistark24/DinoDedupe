@@ -20,7 +20,7 @@ What each file does and why the tool needs it. Updated with each build step.
 |---|---|
 | `__init__.py` | Marks the folder as a Python package and provides `__version__`. |
 | `__main__.py` | Lets `python -m dinodedupe` work like the `dinodedupe` command. |
-| `cli.py` | The command line: defines every `dinodedupe` command and its options, then calls the other modules. Contains no processing logic itself. |
+| `cli.py` | The command line: defines every `dinodedupe` command and its options, with the help text shown by `--help` (possible values and defaults of every option), then calls the other modules. Contains no processing logic itself. |
 | `config.py` | Settings (model, threshold, image size, ...): built-in defaults, values saved with `config set`, and CLI options, checked for valid values. Also decides where DinoDedupe keeps its data (`%LOCALAPPDATA%\DinoDedupe`). |
 | `library.py` | The registry of processed photo folders. Maps each folder to its own database file, and supports `relink` after a folder is moved. Never writes into the photo folder. |
 | `scanner.py` | Finds the photos in a folder and its sub-folders, with their size and modification time, so new and changed photos can be detected. |
@@ -51,6 +51,13 @@ Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake f
 
 ### `conftest.py`
 Shared test setup. Gives every test its own empty data folder (so your real one is never touched) and a small sample photo folder.
+
+### `test_cli.py`: the command line
+| Test | Why it matters |
+|---|---|
+| `test_every_argument_and_option_is_explained` | Every argument and option of every command has a help text, so `--help` never leaves an option unexplained. |
+| `test_help_is_complete_and_readable` | Every option appears in its command's `--help`, on/off options don't show a misleading `<bool>`, and the command list isn't cut off in an 80-column terminal. |
+| `test_config_set_lists_every_setting` | `config set --help` lists every setting with its values, so users can find what to type without reading the docs. |
 
 ### `test_config.py`: settings
 | Test | Why it matters |

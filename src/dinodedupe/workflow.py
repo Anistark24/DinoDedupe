@@ -1,5 +1,7 @@
 """What the process, regroup and status commands do, step by step."""
 
+import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -152,6 +154,45 @@ def regroup_folder(folder: Path, threshold: float | None, settings: Settings, de
         print_summary(store, threshold, details)
 
 
+# --------------------------------------------------------------------------- review
+
+def review_choices() -> list[tuple[library.Library, str]]:
+    """Every processed folder with a one-line description, for the `review` folder list."""
+    choices = []
+    for lib in library.all_libraries():
+        with Store(lib.db_path) as store:
+            overview = store.group_overview()
+        pending = sum(row["decided"] < row["present"] for row in overview)
+        if not lib.exists:
+            text = "folder not found"
+        elif not overview:
+            text = "no duplicate groups"
+        elif pending:
+            text = f"{pending} of {len(overview)} groups pending"
+        else:
+            text = f"all {len(overview)} groups reviewed"
+        choices.append((lib, text))
+    return choices
+
+
+def open_review(folder: Path) -> None:
+    """Start the review page for a processed folder and open it in the browser.
+    Runs until the user presses Ctrl+C."""
+    lib = _existing_library(folder)
+    with Store(lib.db_path) as store:
+        if store.get_meta(GROUP_THRESHOLD) is None:
+            raise WorkflowError(f'{lib.root} has not been grouped yet. Run: dinodedupe process "{lib.root}"')
+
+    app = Path(__file__).with_name("review_app.py")
+    print(f"Opening the review page for {lib.root} in your browser.")
+    print("Press Ctrl+C here when you are done.")
+    subprocess.run([sys.executable, "-m", "streamlit", "run", str(app),
+                    "--server.address=localhost",   # only this computer can open the page, not the network
+                    "--server.showEmailPrompt=false", "--browser.gatherUsageStats=false",
+                    "--server.fileWatcherType=none", "--client.toolbarMode=minimal",
+                    "--server.headless=false", "--", lib.id])
+
+
 # --------------------------------------------------------------------------- status
 
 def print_summary(store: Store, threshold: float, details: bool = False) -> None:
@@ -169,8 +210,8 @@ def print_summary(store: Store, threshold: float, details: bool = False) -> None
     if details:
         for row in overview:
             print(f"\nGroup {row['number']} ({row['present']} photos)")
-            for rel in store.group_photos(row["id"]):
-                print(f"  {rel}")
+            for photo in store.group_photos(row["id"]):
+                print(f"  {photo['rel_path']}")
 
 
 def print_status(folder: Path | None, settings: Settings) -> None:

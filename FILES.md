@@ -31,7 +31,9 @@ What each file does and why the tool needs it. Updated with each build step.
 | `workflow.py` | What `process`, `regroup` and `status` do, step by step: scan, embed what is missing, choose full or incremental grouping, print the summary. Keeps `cli.py` thin. |
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
 
-Still to come: `review_app.py` (step 5), `remover.py` (step 6), installers (step 8).
+| `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅/⏳), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
+
+Still to come: `remover.py` (step 6), installers (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 
@@ -129,3 +131,14 @@ These use a fake embedder: each test "photo" is a small text file holding its ow
 | `test_changed_model_embeds_everything_again` | Changing the model re-embeds every photo, with a message, and regroups. |
 | `test_regroup_before_process_fails_clearly` | `regroup` on a folder with no embeddings gives a clear message instead of a crash. |
 | `test_status_and_details` | The summary, `--details` list and `status` output show the right numbers. |
+
+### `test_review_app.py`: the review page
+These run the real page with Streamlit's test tool, without a browser, on small generated photos.
+
+| Test | Why it matters |
+|---|---|
+| `test_opens_first_group_with_keep_selected` | The page opens on the first group with every photo set to Keep, so nothing is marked for removal by accident. |
+| `test_submit_saves_group_and_moves_on` | Submitting saves every choice of the group and moves to the next unfinished group. |
+| `test_skip_saves_nothing` | Skipping leaves the group for later without saving half-made choices. |
+| `test_progress_is_kept_after_closing` | After closing and reopening, the page continues with the first unfinished group, and a reviewed group shows its saved choices. |
+| `test_all_reviewed_shows_apply_hint` | When every group is done, the page says so and shows the `apply` command to run next. |

@@ -260,15 +260,24 @@ class Store:
             "LEFT JOIN decisions d ON d.image_id = i.id "
             "GROUP BY g.id HAVING SUM(i.present) >= 2 ORDER BY g.number").fetchall()
 
-    def group_photos(self, group_id: int) -> list[str]:
-        """Relative paths of the present photos in a group, anchor first."""
-        rows = self.conn.execute(
-            "SELECT i.rel_path FROM group_members m JOIN images i ON i.id = m.image_id "
-            "JOIN groups g ON g.id = m.group_id WHERE m.group_id = ? AND i.present = 1 "
-            "ORDER BY i.id != g.anchor_id, i.rel_path", (group_id,))
-        return [row["rel_path"] for row in rows]
+    def group_photos(self, group_id: int) -> list[sqlite3.Row]:
+        """The present photos in a group, anchor first: id, rel_path, size and
+        decision (None if not decided yet)."""
+        return self.conn.execute(
+            "SELECT i.id, i.rel_path, i.size, d.decision FROM group_members m "
+            "JOIN images i ON i.id = m.image_id JOIN groups g ON g.id = m.group_id "
+            "LEFT JOIN decisions d ON d.image_id = i.id "
+            "WHERE m.group_id = ? AND i.present = 1 "
+            "ORDER BY i.id != g.anchor_id, i.rel_path", (group_id,)).fetchall()
 
     # ----------------------------------------------------------------------- decisions
+
+    def save_decisions(self, decisions) -> None:
+        """Save [(image_id, 'Keep' or 'Remove'), ...] in one transaction."""
+        now = _now()
+        with self.transaction() as c:
+            c.executemany("INSERT OR REPLACE INTO decisions (image_id, decision, decided_at) VALUES (?, ?, ?)",
+                          [(int(i), d, now) for i, d in decisions])
 
     def clear_decisions(self) -> int:
         with self.transaction() as c:

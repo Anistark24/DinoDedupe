@@ -45,7 +45,8 @@ def add(folder, name, vector):
 def groups(folder):
     """{group number: [photos]} as the review page would see it."""
     with Store(library.get(folder).db_path) as store:
-        return {row["number"]: store.group_photos(row["id"]) for row in store.group_overview()}
+        return {row["number"]: [p["rel_path"] for p in store.group_photos(row["id"])]
+                for row in store.group_overview()}
 
 
 def process(folder, threshold=None, settings=SETTINGS):

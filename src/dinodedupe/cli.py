@@ -12,6 +12,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Annotated, Optional
 
+import click
 import typer
 
 from dinodedupe import __version__, config, models, workflow
@@ -127,7 +128,22 @@ def process(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt
 @app.command()
 def review(folder: OptionalFolder = None) -> None:
     """Open the review page in the browser to choose Keep or Remove for each group."""
-    _todo(5, "review")
+    with _friendly_errors():
+        workflow.open_review(folder or _choose_folder())
+
+
+def _choose_folder() -> Path:
+    """Ask which processed folder to open (or take the only one)."""
+    choices = workflow.review_choices()
+    if not choices:
+        raise UserError("No folders have been processed yet. Run: dinodedupe process <folder>")
+    if len(choices) == 1:
+        return choices[0][0].root
+    typer.echo("Processed folders:")
+    for number, (lib, text) in enumerate(choices, start=1):
+        typer.echo(f"  {number}. {lib.root}  ({text})")
+    number = typer.prompt("Open which folder", type=click.IntRange(1, len(choices)), default=1)
+    return choices[number - 1][0].root
 
 
 @app.command()

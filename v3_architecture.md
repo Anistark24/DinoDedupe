@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–4 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–5 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page).
 
 ## Goal
 
@@ -86,6 +86,8 @@ Decisions are written to the database when a complete group is submitted, as in 
 - pre-fills every saved decision, and any finished group can be reopened and changed
 
 Choices made in a group that was never submitted are discarded, again as in v2.
+
+The review page only listens on this computer (`localhost`), so other devices on the network can't open it and see the photos. Each photo shows its path, resolution and file size, to help pick the best one.
 
 ## Grouping
 

@@ -131,6 +131,10 @@ class Store:
         with self.transaction() as c:
             c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, str(value)))
 
+    def delete_meta(self, key: str) -> None:
+        with self.transaction() as c:
+            c.execute("DELETE FROM meta WHERE key = ?", (key,))
+
     # ----------------------------------------------------------------------- scanning
 
     def sync_scan(self, files: dict[str, FileInfo]) -> SyncResult:
@@ -280,6 +284,19 @@ class Store:
         with self.transaction() as c:
             c.executemany("INSERT OR REPLACE INTO decisions (image_id, decision, decided_at) VALUES (?, ?, ?)",
                           [(int(i), d, now) for i, d in decisions])
+
+    def removal_candidates(self) -> list[sqlite3.Row]:
+        """Present photos marked Remove that were not deleted yet: id, rel_path, size, mtime_ns."""
+        return self.conn.execute(
+            "SELECT i.id, i.rel_path, i.size, i.mtime_ns FROM decisions d JOIN images i ON i.id = d.image_id "
+            "WHERE d.decision = 'Remove' AND d.applied_at IS NULL AND i.present = 1 "
+            "ORDER BY i.rel_path").fetchall()
+
+    def mark_applied(self, image_id: int) -> None:
+        """Record that a photo marked Remove was deleted."""
+        with self.transaction() as c:
+            c.execute("UPDATE images SET present = 0 WHERE id = ?", (int(image_id),))
+            c.execute("UPDATE decisions SET applied_at = ? WHERE image_id = ?", (_now(), int(image_id)))
 
     def clear_decisions(self) -> int:
         with self.transaction() as c:

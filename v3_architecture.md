@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–5 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–6 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run).
 
 ## Goal
 
@@ -125,11 +125,11 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 |---|---|
 | `dinodedupe process <folder> [--threshold --model small/base/large --image-size --resize-mode crop/squash --device auto/cpu/cuda/mps --batch-size]` | Scan; embed only new, changed or settings-mismatched photos; group (incrementally when possible); keep existing decisions |
 | `dinodedupe review [<folder>]` | Start the Streamlit UI and open the browser. With no folder: list registered folders with their pending groups and let the user pick by number (opens directly if there's only one). Says so if the folder hasn't been processed |
-| `dinodedupe run <folder>` | `process`, then `review` |
+| `dinodedupe run <folder> [same options as process]` | `process`, then `review` if there is at least one group (otherwise says there is nothing to review) |
 | `dinodedupe regroup <folder> --threshold X [--details]` | Full rebuild of the groups from stored embeddings, without running the model. Prints the number of groups, photos in groups, photos that are not duplicates, the largest group and a group size distribution. `--details` lists the files in each group. Decisions are kept (stored per photo) |
 | `dinodedupe status [<folder>]` | Photos found, embedded, missing; groups, reviewed, pending; photos marked for removal; device in use (CPU or GPU) |
 | `dinodedupe apply [<folder>] [--permanent] [--yes]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks the user to type `YES` unless `--yes` is given. The only way to delete photos (see "Applying decisions" below) |
-| `dinodedupe reset <folder> [--embeddings / --decisions / --all] [--yes]` | Clear the stored state for **that folder only**. Never touches photos. Asks for confirmation unless `--yes` is given. `--embeddings` also clears the groups, so the next `process` embeds and groups from scratch; `--all` removes the folder from the registry. Works even if the photo folder no longer exists |
+| `dinodedupe reset <folder> [--embeddings / --decisions / --all] [--yes]` | Clear the stored state for **that folder only**. Never touches photos. Asks for confirmation unless `--yes` is given. `--embeddings` also clears the groups, so the next `process` embeds and groups from scratch (with the folder's last threshold; decisions are kept); `--all` removes the folder from the registry. Works even if the photo folder no longer exists |
 | `dinodedupe relink <old path> <new path>` | Point a registered library at its new location after the folder was moved or renamed |
 | `dinodedupe config show` / `config set <key> <value>` | Saved default settings |
 | `dinodedupe model list` / `model download <small/base/large>` / `model remove <name>` | Show which models are downloaded and their sizes; download ahead of time for offline use; free disk space |

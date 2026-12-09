@@ -28,11 +28,12 @@ What each file does and why the tool needs it. Updated with each build step.
 | `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
 | `embedder.py` | Turns photos into embeddings: reads and resizes photos in background threads (squash or crop), runs DINOv2 in batches, and saves results every 64 photos so an interrupted run keeps its work. Also picks the device (GPU or CPU). |
 | `grouping.py` | The grouping maths on plain arrays: v2's greedy anchor grouping, and matching new photos to existing group anchors. No database code. |
-| `workflow.py` | What `process`, `regroup` and `status` do, step by step: scan, embed what is missing, choose full or incremental grouping, print the summary. Keeps `cli.py` thin. |
+| `workflow.py` | What each command does, step by step: `process` (scan, embed what is missing, full or incremental grouping, summary), `regroup`, `review`, `run`, `status`, `apply` (summary and the `YES` questions), `reset` and `relink`. Keeps `cli.py` thin. |
+| `remover.py` | The deleting part of `apply`: checks every photo marked Remove (still there, unchanged since review, inside the photo folder), finds groups in which every photo would be deleted, and deletes to the Recycle Bin or permanently, recording each deletion straight away. |
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
 | `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
 
-Still to come: `remover.py` (step 6); `install.ps1`, `install.sh`, `.gitattributes` and `uv.lock` (step 8).
+Still to come: `install.ps1`, `install.sh`, `.gitattributes` and `uv.lock` (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 
@@ -144,3 +145,24 @@ These run the real page with Streamlit's test tool, without a browser, on small 
 | `test_progress_is_kept_after_closing` | After closing and reopening, the page continues with the first unfinished group, and a reviewed group shows its saved choices. |
 | `test_all_reviewed_shows_apply_hint` | When every group is done, the page says so and shows the `apply` command to run next. |
 | `test_photo_that_cannot_be_shown_is_explained_at_the_end` | A group with a broken photo is marked ⚠️ and skipped, and at the end the page says which photo blocks it and what to do, so the user isn't left wondering why a group stays pending. |
+
+### `test_remover.py`: apply, reset, relink and run
+These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same fake embedder as `test_workflow.py`. The Recycle Bin is replaced by a stand-in that records which files were sent to it.
+
+| Test | Why it matters |
+|---|---|
+| `test_apply_sends_to_trash_and_updates_status` | `apply` sends exactly the photos marked Remove to the Recycle Bin, records it, and `status` and review show the result (a group left with one photo disappears). |
+| `test_permanent_deletes_without_trash_and_folder_can_be_left_out` | `--permanent` really deletes instead of using the Recycle Bin, and with one processed folder the folder argument can be left out. |
+| `test_anything_but_YES_deletes_nothing` | Only typing `YES` deletes; "yes", an empty answer or no answer at all deletes nothing. |
+| `test_edited_and_missing_photos_are_skipped` | A photo edited after review, or already deleted, is skipped with the reason, so `apply` never deletes something you didn't review. |
+| `test_whole_group_needs_a_second_YES` | Deleting every photo of a group needs a second confirmation, so a whole scene can't be lost by one slip. |
+| `test_replaced_photo_is_not_deleted` | A different photo saved under the name of a removed one is not deleted, because it was never reviewed. |
+| `test_failed_deletion_is_reported_and_photo_kept` | A photo that can't be deleted (e.g. open in another program) is reported and stays marked, so the next `apply` tries again. |
+| `test_reset_needs_a_choice` | `reset` without a flag explains the options instead of clearing anything. |
+| `test_reset_asks_first` | `reset` clears nothing unless the user confirms. |
+| `test_reset_embeddings_keeps_decisions` | `--embeddings` clears embeddings and groups but keeps choices, and the next `process` rebuilds the groups. |
+| `test_reset_decisions` | `--decisions` clears only the Keep/Remove choices. |
+| `test_reset_all_forgets_folder_but_keeps_photos` | `--all` deletes the folder's database and registry entry, even after the folder was moved, and never touches the photos. |
+| `test_relink_after_moving_folder` | After moving a folder, `status` suggests `relink`, and after `relink` the stored choices are found again at the new place. |
+| `test_relink_unknown_folder` | `relink` of a folder that was never processed gives a clear message. |
+| `test_run_processes_then_reviews` | `run` processes the folder and opens the review page only when there are groups to review. |

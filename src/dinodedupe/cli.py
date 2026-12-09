@@ -79,10 +79,6 @@ DeviceOpt = Annotated[Optional[Device], typer.Option(help="Where the model runs.
 BatchSize = Annotated[Optional[int], typer.Option(min=1, help="Photos the model processes at once.")]
 
 
-def _todo(step: int, what: str) -> None:
-    typer.echo(f"'{what}' is not implemented yet (build step {step}).")
-
-
 def _version_callback(value: bool) -> None:
     if value:
         typer.echo(f"dinodedupe {__version__}")
@@ -132,7 +128,7 @@ def review(folder: OptionalFolder = None) -> None:
 
 
 def _choose_folder() -> Path:
-    """Ask which processed folder to open (or take the only one)."""
+    """Ask which processed folder to use (or take the only one)."""
     choices = workflow.review_choices()
     if not choices:
         raise UserError("No folders have been processed yet. Run: dinodedupe process <folder>")
@@ -141,7 +137,7 @@ def _choose_folder() -> Path:
     typer.echo("Processed folders:")
     for number, (lib, text) in enumerate(choices, start=1):
         typer.echo(f"  {number}. {lib.root}  ({text})")
-    number = typer.prompt("Open which folder", type=click.IntRange(1, len(choices)), default=1)
+    number = typer.prompt("Which folder", type=click.IntRange(1, len(choices)), default=1)
     return choices[number - 1][0].root
 
 
@@ -150,7 +146,10 @@ def run(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt = N
         image_size: ImageSize = None, resize_mode: ResizeOpt = None,
         device: DeviceOpt = None, batch_size: BatchSize = None) -> None:
     """Run 'process' and then 'review' for a folder."""
-    _todo(6, "run")
+    with _friendly_errors():
+        settings = config.resolve(threshold=threshold, model=model, image_size=image_size,
+                                  resize_mode=resize_mode, device=device, batch_size=batch_size)
+        workflow.run_folder(folder, settings, threshold)
 
 
 @app.command()
@@ -180,7 +179,8 @@ def apply(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")] = False,
 ) -> None:
     """Delete the photos you marked Remove (to the Recycle Bin unless --permanent)."""
-    _todo(6, "apply")
+    with _friendly_errors():
+        workflow.apply_folder(folder or _choose_folder(), permanent, yes)
 
 
 @app.command()
@@ -190,9 +190,11 @@ def reset(
     embeddings: Annotated[bool, typer.Option("--embeddings", help="Clear embeddings (re-embed on next process).")] = False,
     decisions: Annotated[bool, typer.Option("--decisions", help="Clear Keep/Remove choices.")] = False,
     all_: Annotated[bool, typer.Option("--all", help="Clear everything stored for this folder.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")] = False,
 ) -> None:
     """Clear stored data for one folder. Your photos are never touched."""
-    _todo(6, "reset")
+    with _friendly_errors():
+        workflow.reset_folder(folder, embeddings, decisions, all_, yes)
 
 
 @app.command()
@@ -202,7 +204,8 @@ def relink(
                                         file_okay=False, resolve_path=True)],
 ) -> None:
     """Point a processed folder at its new location after it was moved or renamed."""
-    _todo(6, "relink")
+    with _friendly_errors():
+        workflow.relink_folder(old, new)
 
 
 def _fmt(value) -> str:

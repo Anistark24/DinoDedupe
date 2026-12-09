@@ -1,11 +1,12 @@
-"""What the process, regroup and status commands do, step by step."""
+"""What the commands do, step by step: process, regroup, review, run, status,
+apply, reset and relink."""
 
 import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 
-from dinodedupe import grouping, library
+from dinodedupe import grouping, library, remover
 from dinodedupe.config import Settings
 from dinodedupe.errors import UserError
 from dinodedupe.scanner import scan
@@ -180,7 +181,7 @@ def open_review(folder: Path) -> None:
     Runs until the user presses Ctrl+C."""
     lib = _existing_library(folder)
     with Store(lib.db_path) as store:
-        if store.get_meta(GROUP_THRESHOLD) is None:
+        if store.get_meta(GROUP_EMBEDDING_KEY) is None:
             raise WorkflowError(f'{lib.root} has not been grouped yet. Run: dinodedupe process "{lib.root}"')
 
     app = Path(__file__).with_name("review_app.py")
@@ -191,6 +192,18 @@ def open_review(folder: Path) -> None:
                     "--server.showEmailPrompt=false", "--browser.gatherUsageStats=false",
                     "--server.fileWatcherType=none", "--client.toolbarMode=minimal",
                     "--server.headless=false", "--", lib.id])
+
+
+def run_folder(folder: Path, settings: Settings, threshold: float | None = None) -> None:
+    """`process`, then `review` if there is anything to review."""
+    process_folder(folder, settings, threshold)
+    with Store(library.get(folder).db_path) as store:
+        has_groups = bool(store.group_overview())
+    if has_groups:
+        print()
+        open_review(folder)
+    else:
+        print("No duplicate groups, so there is nothing to review.")
 
 
 # --------------------------------------------------------------------------- status
@@ -235,6 +248,98 @@ def print_status(folder: Path | None, settings: Settings) -> None:
         print(f"  Groups: {len(overview)} ({reviewed} reviewed, {len(overview) - reviewed} pending)"
               + (f" at threshold {float(threshold)}" if threshold else ""))
         print(f"  Marked for removal: {counts['to_remove']}")
+
+
+# --------------------------------------------------------------------------- apply
+
+def apply_folder(folder: Path, permanent: bool, yes: bool) -> None:
+    """Delete the photos marked Remove, after showing what will happen and asking."""
+    lib = _existing_library(folder)
+    with Store(lib.db_path) as store:
+        plan = remover.plan_removal(store, lib.root)
+        if plan.skipped:
+            print(f"{len(plan.skipped)} photo(s) marked Remove are skipped:")
+            for rel, reason in plan.skipped:
+                print(f"  {rel}: {reason}")
+        if not plan.photos:
+            print("Nothing to delete." if plan.skipped else "No photos are marked Remove, so nothing is deleted.")
+            return
+
+        where = "permanently" if permanent else "to the Recycle Bin"
+        print(f"{len(plan.photos)} photo(s) ({_size(plan.total_bytes)}) will be deleted {where} from {lib.root}.")
+        if plan.whole_groups:
+            print("\nWARNING: in these groups every photo is marked Remove, so no copy of the scene is kept:")
+            for number, paths in plan.whole_groups:
+                print(f"  Group {number}: {', '.join(paths)}")
+
+        if not yes:
+            if _ask("\nType YES to delete them: ") != "YES":
+                print("Nothing deleted.")
+                return
+            if plan.whole_groups and _ask("Type YES again to delete every photo of the groups above: ") != "YES":
+                print(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"')
+                return
+
+        result = remover.delete_photos(store, lib.root, plan.photos, permanent)
+
+    print(f"Deleted {result.deleted} photo(s), {_size(result.freed_bytes)}"
+          + ("." if permanent else " (they can still be restored from the Recycle Bin)."))
+    if result.failed:
+        print(f"WARNING: {len(result.failed)} photo(s) could not be deleted and are left as they were:")
+        for rel, error in result.failed:
+            print(f"  {rel}: {error}")
+    print("Groups left with fewer than 2 photos no longer appear in review.")
+
+
+def _ask(prompt: str) -> str:
+    """The user's answer, or '' if there is no input to read."""
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return ""
+
+
+def _size(n_bytes: int) -> str:
+    if n_bytes >= 1_000_000_000:
+        return f"{n_bytes / 1_000_000_000:.1f} GB"
+    return f"{n_bytes / 1_000_000:.1f} MB"
+
+
+# --------------------------------------------------------------------------- reset and relink
+
+def reset_folder(folder: Path, embeddings: bool, decisions: bool, everything: bool, yes: bool) -> None:
+    """Clear stored data of one folder. Photos are never touched."""
+    if not (embeddings or decisions or everything):
+        raise WorkflowError("Choose what to clear: --embeddings, --decisions or --all.")
+    lib = library.get(folder)          # works even if the photo folder no longer exists
+    if everything:
+        what = "everything stored for this folder (embeddings, groups and Keep/Remove choices)"
+    else:
+        what = " and ".join(name for name, chosen in [("the embeddings and groups", embeddings),
+                                                       ("the Keep/Remove choices", decisions)] if chosen)
+    print(f"This clears {what} of {lib.root}. Your photos are not touched.")
+    if not yes and _ask("Continue? [y/N]: ").lower() not in ("y", "yes"):
+        print("Nothing cleared.")
+        return
+
+    if everything:
+        library.unregister(lib.root)
+        print("Cleared. The folder is no longer in the list of processed folders.")
+        return
+    with Store(lib.db_path) as store:
+        if embeddings:
+            store.clear_embeddings()
+            store.replace_groups([])
+            store.delete_meta(GROUP_EMBEDDING_KEY)   # the next process embeds and groups from scratch
+        if decisions:
+            store.clear_decisions()
+    print(f'Cleared. Next: dinodedupe process "{lib.root}"' if embeddings else "Cleared.")
+
+
+def relink_folder(old: Path, new: Path) -> None:
+    lib = library.relink(old, new)
+    print(f"{library.normalise(old)} is now linked to {lib.root}.")
+    print(f'Run: dinodedupe process "{lib.root}" to check the photos there.')
 
 
 def _existing_library(folder: Path) -> library.Library:

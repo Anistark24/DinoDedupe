@@ -13,7 +13,7 @@ from typing import Annotated, Optional
 
 import typer
 
-from dinodedupe import __version__, config
+from dinodedupe import __version__, config, models
 
 app = typer.Typer(
     name="dinodedupe",
@@ -199,19 +199,40 @@ def config_set(key: Annotated[str, typer.Argument(help="Setting name, e.g. thres
         typer.echo("Note: photos are embedded again (once) the next time each folder is processed.")
 
 
+def _mb(n_bytes: int) -> str:
+    return f"{n_bytes / 1_000_000:,.0f} MB"
+
+
 @model_app.command("list")
 def model_list() -> None:
     """Show the models and which ones are downloaded."""
-    _todo(3, "model list")
+    current = config.resolve().model
+    for name, info in models.MODELS.items():
+        if models.is_downloaded(name):
+            state = f"downloaded ({_mb(models.size_on_disk(name))})"
+        else:
+            state = f"not downloaded (about {info.download_mb} MB)"
+        marker = "  <- current setting" if name == current else ""
+        typer.echo(f"  {name:<6} {info.repo_id:<22} {state}{marker}")
+    typer.echo(f"\nModels folder: {models.models_dir()}")
 
 
 @model_app.command("download")
 def model_download(name: Annotated[ModelChoice, typer.Argument(help="Model to download.")]) -> None:
     """Download a model now, for offline use later."""
-    _todo(3, "model download")
+    if models.is_downloaded(name.value):
+        typer.echo(f"The {name.value} model is already downloaded.")
+        return
+    typer.echo(f"Downloading the {name.value} model (about {models.MODELS[name.value].download_mb} MB)...")
+    models.download(name.value)
+    typer.echo("Done. It can now be used without an internet connection.")
 
 
 @model_app.command("remove")
 def model_remove(name: Annotated[ModelChoice, typer.Argument(help="Model to delete from disk.")]) -> None:
     """Delete a downloaded model to free disk space."""
-    _todo(3, "model remove")
+    freed = models.remove(name.value)
+    if freed:
+        typer.echo(f"Removed the {name.value} model ({_mb(freed)} freed).")
+    else:
+        typer.echo(f"The {name.value} model is not downloaded.")

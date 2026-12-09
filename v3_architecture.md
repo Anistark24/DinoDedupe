@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–2 of 9 done: package skeleton; settings, registry, store and scanner).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–3 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models).
 
 ## Goal
 
@@ -63,7 +63,8 @@ State is everything the tool remembers about a photo folder between commands. It
 %LOCALAPPDATA%\DinoDedupe\            (macOS: ~/Library/Application Support/DinoDedupe, Linux: ~/.local/share/dinodedupe)
 ├── config.json                       # saved default settings (only the ones changed with `config set`)
 ├── libraries.json                    # registry: photo folder path -> database file
-└── libraries/<id>.sqlite             # one database per photo folder
+├── libraries/<id>.sqlite             # one database per photo folder
+└── models/<small|base|large>/        # downloaded models: config.json + model.safetensors only
 ```
 
 - Paths inside a database are stored **relative to the photo folder**, so a moved folder can be relinked.
@@ -140,7 +141,9 @@ Settings removed from v2: `embedding_dim`, `checkpoint_chunk_size`, `embedding_d
 ### Model handling
 
 - Only the chosen model is downloaded, on first use. Nothing is pre-downloaded during installation.
-- `model download` fetches a model ahead of time for offline use. When the model is already in the local cache, the tool runs offline.
+- `model download` fetches a model ahead of time for offline use. Once a model's folder exists, it is loaded from there without any internet access.
+- Models are stored in DinoDedupe's own data folder, not the shared Hugging Face cache, and only the two files needed are downloaded (the repositories also hold a duplicate copy of the weights in another format).
+- Embeddings are computed in full precision (float32) on every device, so embeddings made on the GPU and on the CPU can be mixed in one folder.
 
 ## Installers
 

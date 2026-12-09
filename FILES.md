@@ -24,8 +24,10 @@ What each file does and why the tool needs it. Updated with each build step.
 | `library.py` | The registry of processed photo folders. Maps each folder to its own database file, and supports `relink` after a folder is moved. Never writes into the photo folder. |
 | `scanner.py` | Finds the photos in a folder and its sub-folders, with their size and modification time, so new and changed photos can be detected. |
 | `store.py` | The SQLite database of one photo folder: photos, embeddings, groups and their anchors, Keep/Remove decisions. All the state that lets you stop and continue later. |
+| `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
+| `embedder.py` | Turns photos into embeddings: reads and resizes photos in background threads (squash or crop), runs DINOv2 in batches, and saves results every 64 photos so an interrupted run keeps its work. Also picks the device (GPU or CPU). |
 
-Still to come: `embedder.py`, `models.py` (step 3), `grouping.py` (step 4), `review_app.py` (step 5), `remover.py` (step 6), installers (step 8).
+Still to come: `grouping.py` (step 4), `review_app.py` (step 5), `remover.py` (step 6), installers (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 
@@ -82,3 +84,19 @@ Shared test setup. Gives every test its own empty data folder (so your real one 
 | `test_missing_photos_not_loaded` | Deleted photos are left out of grouping but their data is kept. |
 | `test_meta_values` | Values such as the grouping threshold are saved and still there after reopening the database. |
 | `test_failed_transaction_leaves_nothing` | If something fails halfway, none of the half-finished change is saved. This is what makes interrupted runs safe. |
+
+### `test_embedder.py`: embeddings and models
+These use a tiny DINOv2 with random weights, built on the spot, so no download is needed.
+
+| Test | Why it matters |
+|---|---|
+| `test_load_image_shape_and_normalisation` | Photos become the exact input shape and colour scaling the model expects. |
+| `test_crop_keeps_centre_squash_keeps_edges` | `crop` keeps only the centre and `squash` keeps the whole photo, as the settings promise. |
+| `test_exif_rotation_applied` | Photos taken sideways are turned the right way up before embedding, as the camera intended. |
+| `test_cpu_device` | The CPU can always be used, and `auto` always picks a valid device. |
+| `test_cuda_request_without_gpu_fails_clearly` | Asking for `--device cuda` without a usable GPU gives a clear error instead of a crash. |
+| `test_embed_photos_saves_all_and_reports_failures` | Every readable photo gets an embedding, and a broken file is reported instead of stopping the run. |
+| `test_same_photo_same_embedding` | The same photo always gives the same embedding, so results are repeatable. |
+| `test_interrupt_keeps_finished_work` | Pressing Ctrl+C still saves the photos already embedded, so the next run continues from there. |
+| `test_models_not_downloaded_in_fresh_data_dir` | A new installation correctly reports no models downloaded. |
+| `test_model_remove_deletes_folder` | `model remove` deletes the model's files and reports the space freed. |

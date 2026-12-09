@@ -4,8 +4,6 @@ The saved config file only holds the settings the user changed with
 `dinodedupe config set`; everything else comes from DEFAULTS.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import sys
@@ -79,55 +77,55 @@ def config_path() -> Path:
 
 # --------------------------------------------------------------------------- validation
 
+CHOICES = {"model": MODEL_CHOICES, "resize_mode": RESIZE_CHOICES, "device": DEVICE_CHOICES}
+
+
 def parse_value(name: str, value) -> object:
-    """Convert `value` (a string from the command line, or a JSON value) to the
-    right type for setting `name`, and check it. Raises SettingsError."""
+    """Convert a value from the command line or the config file to the right type
+    for setting `name`, and check it. Raises SettingsError."""
     if name not in SETTING_NAMES:
         raise SettingsError(f"Unknown setting '{name}'. Settings: {', '.join(SETTING_NAMES)}.")
+
+    if name in CHOICES:
+        value = str(value).strip().lower()
+        if value not in CHOICES[name]:
+            raise SettingsError(f"{name} must be one of {', '.join(CHOICES[name])}.")
+        return value
+
+    if name == "extensions":
+        return _parse_extensions(value)
+
+    number = _to_number(name, value)
+    if name == "threshold" and not 0 < number <= 1:
+        raise SettingsError("threshold must be greater than 0 and at most 1.")
+    if name == "image_size" and (number < 14 or number % 14):
+        raise SettingsError("image_size must be a multiple of 14, e.g. 224, 336, 448 or 518.")
+    if name == "batch_size" and number < 1:
+        raise SettingsError("batch_size must be at least 1.")
+    return number
+
+
+def _to_number(name: str, value) -> float | int:
+    convert = float if name == "threshold" else int
     try:
-        if name == "model":
-            value = str(value).strip().lower()
-            if value not in MODEL_CHOICES:
-                raise SettingsError(f"model must be one of {', '.join(MODEL_CHOICES)}.")
-        elif name == "resize_mode":
-            value = str(value).strip().lower()
-            if value not in RESIZE_CHOICES:
-                raise SettingsError(f"resize_mode must be one of {', '.join(RESIZE_CHOICES)}.")
-        elif name == "device":
-            value = str(value).strip().lower()
-            if value not in DEVICE_CHOICES:
-                raise SettingsError(f"device must be one of {', '.join(DEVICE_CHOICES)}.")
-        elif name == "threshold":
-            value = float(value)
-            if not 0.0 < value <= 1.0:
-                raise SettingsError("threshold must be greater than 0 and at most 1.")
-        elif name == "image_size":
-            value = int(value)
-            if value < 14 or value % 14:
-                raise SettingsError("image_size must be a multiple of 14, e.g. 224, 336, 448 or 518.")
-        elif name == "batch_size":
-            value = int(value)
-            if value < 1:
-                raise SettingsError("batch_size must be at least 1.")
-        elif name == "extensions":
-            items = value.split(",") if isinstance(value, str) else list(value)
-            exts = []
-            for item in items:
-                item = str(item).strip().lower()
-                if not item:
-                    continue
-                if not item.startswith("."):
-                    item = "." + item
-                if item not in exts:
-                    exts.append(item)
-            if not exts:
-                raise SettingsError("extensions needs at least one file type, e.g. .jpg")
-            value = tuple(exts)
-    except (TypeError, ValueError) as exc:
-        if isinstance(exc, SettingsError):
-            raise
-        raise SettingsError(f"Invalid value for {name}: {value!r}.") from None
-    return value
+        return convert(value)
+    except (TypeError, ValueError):
+        raise SettingsError(f"{name} must be a number, got {value!r}.") from None
+
+
+def _parse_extensions(value) -> tuple[str, ...]:
+    """'JPG, .png,heic' -> ('.jpg', '.png', '.heic'). Accepts a string or a list."""
+    items = value.split(",") if isinstance(value, str) else value
+    exts = []
+    for item in items:
+        item = str(item).strip().lower()
+        if item and not item.startswith("."):
+            item = "." + item
+        if item and item not in exts:
+            exts.append(item)
+    if not exts:
+        raise SettingsError("extensions needs at least one file type, e.g. .jpg")
+    return tuple(exts)
 
 
 # --------------------------------------------------------------------------- saved config

@@ -73,6 +73,15 @@ def test_missing_photos_not_loaded(store, photo_folder):
     assert store.counts()["missing"] == 1
 
 
+def test_meta_values(store, tmp_path):
+    assert store.get_meta("schema_version") == "1"
+    assert store.get_meta("group_threshold") is None
+    store.set_meta("group_threshold", 0.65)
+    store.close()
+    with Store(tmp_path / "lib.sqlite") as reopened:                    # saved on disk
+        assert reopened.get_meta("group_threshold") == "0.65"
+
+
 def test_failed_transaction_leaves_nothing(store, photo_folder):
     store.sync_scan(_scan(photo_folder))
     ids = [i for i, _ in store.needing_embedding(KEY)]

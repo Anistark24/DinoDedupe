@@ -9,8 +9,6 @@ folder. libraries.json maps the photo folder's path to that database:
 Nothing is ever written into the photo folder itself.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import uuid
@@ -59,8 +57,9 @@ def _same(a: Path, b: Path) -> bool:
 
 
 def _inside(child: Path, parent: Path) -> bool:
-    c, p = os.path.normcase(str(child)), os.path.normcase(str(parent))
-    return c != p and c.startswith(p.rstrip("\\/") + os.sep)
+    """True if `child` is a sub-folder of `parent` (ignoring case on Windows)."""
+    child, parent = Path(os.path.normcase(child)), Path(os.path.normcase(parent))
+    return child != parent and child.is_relative_to(parent)
 
 
 # --------------------------------------------------------------------------- registry file

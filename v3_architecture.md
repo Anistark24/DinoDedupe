@@ -34,7 +34,7 @@ DinoDedupe/
     ├── cli.py                # Typer commands, a thin layer over the modules below
     ├── config.py             # defaults <- user config file <- CLI flags
     ├── library.py            # registry: photo folder <-> its database; relink
-    ├── store.py              # SQLite: images, embeddings, groups, decisions, runs
+    ├── store.py              # SQLite: images, embeddings, groups, decisions, meta
     ├── scanner.py            # file discovery + change detection (size / mtime), missing files
     ├── embedder.py           # DINOv2 loading + batched inference, parallel image loading
     ├── models.py             # list / download / remove the small, base and large models
@@ -53,7 +53,7 @@ State is everything the tool remembers about a photo folder between commands. It
 | `groups` | group number, **anchor image**, status |
 | `group_members` | which images belong to which group |
 | `decisions` | image, Keep/Remove, timestamp |
-| `runs` | settings and time of each process / regroup run |
+| `meta` | schema version, and the settings (threshold, embedding key) the current groups were built with |
 
 **Location: central, never inside the photo folder.**
 
@@ -142,7 +142,7 @@ Settings removed from v2: `embedding_dim`, `checkpoint_chunk_size`, `embedding_d
 `install.ps1` (Windows) and `install.sh` (macOS/Linux) do the same steps:
 
 1. Install `uv` if it's missing. It's a single program and doesn't need admin rights.
-2. Let uv provide a suitable Python, so Python doesn't need to be installed beforehand.
+2. Let uv provide a suitable Python (3.12 or newer), so Python doesn't need to be installed beforehand.
 3. Choose the PyTorch build:
    - NVIDIA GPU detected (`nvidia-smi`): **ask** "GPU version (about 2.5 GB, much faster) or CPU version (about 200 MB)?"
    - no NVIDIA GPU: CPU build. On a Mac the standard build uses the Apple GPU automatically.

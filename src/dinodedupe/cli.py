@@ -16,6 +16,32 @@ import typer
 from dinodedupe import __version__, config, models, workflow
 from dinodedupe.errors import UserError
 
+# Typer uses its own copy of Click, which is not public, so its help formatter is imported from there.
+from typer._click import Context, HelpFormatter
+
+
+class SpacedHelpFormatter(HelpFormatter):
+    """Help layout with a blank line between options and two blank lines around headings."""
+
+    def write_heading(self, heading: str) -> None:
+        self.write("\n")              # one more than Click's own blank line before a heading
+        super().write_heading(heading)
+        self.write("\n\n")
+
+    def write_dl(self, rows, col_max: int = 30, col_spacing: int = 2) -> None:
+        rows = list(rows)
+        # Each row is written on its own, so pad the first column to keep the rows aligned.
+        width = min(max(len(first) for first, _ in rows), col_max)
+        for number, (first, second) in enumerate(rows):
+            if number > 0:
+                self.write("\n")
+            if second:
+                first = first.ljust(width)
+            super().write_dl([(first, second)], col_max, col_spacing)
+
+
+Context.formatter_class = SpacedHelpFormatter   # every help page of this program uses it
+
 # rich_markup_mode=None: plain help text. The boxed (rich) layout shows "<bool>" after
 # on/off options such as --yes, as if they took a value.
 app = typer.Typer(

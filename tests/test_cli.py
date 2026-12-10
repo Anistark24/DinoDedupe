@@ -57,6 +57,13 @@ def test_help_is_complete_and_readable():
     assert "..." not in commands                          # descriptions fit in an 80-column terminal
 
 
+def test_help_has_space_between_options_and_headings():
+    text = help_text("process")
+    assert "\n\n\nOptions:\n\n\n  -t, --threshold" in text
+    assert "[0.0<=x<=1.0]\n\n  --model" in text       # one blank line between options, still aligned
+    assert "\n\n  --image-size <int range>       Side length" in text
+
+
 def test_config_set_lists_every_setting():
     text = help_text("config", "set")
     for name in ["model", "threshold", "image_size", "resize_mode", "device", "batch_size", "extensions"]:

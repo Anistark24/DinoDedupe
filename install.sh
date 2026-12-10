@@ -132,7 +132,9 @@ fi
 if [ "$(uname -s)" = "Darwin" ]; then data_dir="$HOME/Library/Application Support/DinoDedupe"
 else data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dinodedupe"; fi
 echo
-echo "Done. Open a new terminal if 'dinodedupe' is not found, then run for example:"
+echo "Done. If 'dinodedupe' is not found, open a new terminal. A terminal inside an editor"
+echo "such as VS Code only finds it after the editor is closed completely and opened again."
+echo "Then run for example:"
 echo "    dinodedupe process \"/path/to/your/photos\""
 echo "    dinodedupe review"
 echo "Help on every command: dinodedupe --help"

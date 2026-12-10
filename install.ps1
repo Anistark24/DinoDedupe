@@ -119,7 +119,9 @@ if ($UseGpu -and $DeviceLine -match "CPU") {
 
 # ----------------------------------------------------------------- 6. next steps
 Write-Host ""
-Write-Host "Done. Open a new terminal window if 'dinodedupe' is not found, then run for example:"
+Write-Host "Done. If 'dinodedupe' is not found, open a new terminal window. A terminal inside an editor"
+Write-Host "such as VS Code only finds it after the editor is closed completely and opened again."
+Write-Host "Then run for example:"
 Write-Host '    dinodedupe process "C:\Path\To\Your\Photos"'
 Write-Host '    dinodedupe review'
 Write-Host "Help on every command: dinodedupe --help"

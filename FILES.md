@@ -33,7 +33,7 @@ What each file does and why the tool needs it. Updated with each build step.
 | `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
 | `embedder.py` | Turns photos into embeddings: reads and resizes photos in background threads (squash or crop), runs DINOv2 in batches, and saves results every 64 photos so an interrupted run keeps its work. Also picks the device (GPU or CPU). |
 | `grouping.py` | The grouping maths on plain arrays: v2's greedy anchor grouping, and matching new photos to existing group anchors. No database code. |
-| `workflow.py` | What each command does, step by step: `process` (scan, embed what is missing, full or incremental grouping, summary), `regroup`, `review`, `run`, `status`, `apply` (summary and the `YES` questions), `reset` and `relink`. Keeps `cli.py` thin. |
+| `workflow.py` | What each command does, step by step: `process` (scan, embed what is missing, full or incremental grouping, summary), `regroup`, `review`, `run`, `status`, `apply` (summary and its questions), the shared yes/no question (`confirm`: only y or n, asked again otherwise), `reset` and `relink`. Keeps `cli.py` thin. |
 | `remover.py` | The deleting part of `apply`: checks every photo marked Remove (still there, unchanged since review, inside the photo folder), finds groups in which every photo would be deleted, and deletes to the Recycle Bin or permanently, recording each deletion straight away. |
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
 | `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
@@ -74,7 +74,7 @@ Shared test helpers: a fake embedder that reads each fake "photo"'s embedding fr
 | `test_config_show_and_set` | `config set` saves a value that `config show` then shows as saved, `default` restores it, and bad names or values are refused. |
 | `test_saved_setting_is_used_by_process` | A setting saved with `config set` is really used by `process`. |
 | `test_model_list_and_remove` | `model list` shows all three models and which one is the current setting; removing a model that isn't downloaded says so. |
-| `test_review_lists_folders_and_opens_the_chosen_one` | With one processed folder `review` opens it directly; with several it lists them with their pending groups, asks again after a wrong number, and opens the chosen one. This test found a crash in the folder choice, now fixed. |
+| `test_review_lists_folders_and_opens_the_chosen_one` | With one processed folder `review` opens it directly; with several it lists them with their pending groups, asks again after an empty answer or a wrong number, and opens the chosen one. This test found a crash in the folder choice, now fixed. |
 | `test_apply_with_several_folders_asks_which` | `apply` without a folder uses the same folder choice as `review`. |
 
 ### `test_end_to_end.py`: whole runs
@@ -164,9 +164,9 @@ These use a fake embedder: each test "photo" is a small text file holding its ow
 |---|---|
 | `test_first_process_groups_similar_photos` | The first `process` groups similar photos and leaves the others out. |
 | `test_new_photos_join_existing_groups_or_form_new_ones` | Incremental grouping: a new photo joins the group whose anchor it matches, another forms a new group with an old ungrouped photo, and group numbers stay the same. |
-| `test_new_threshold_after_review_asks_and_yes_drops_choices` | After review, a new threshold asks first; YES drops every choice and rebuilds the groups. |
+| `test_new_threshold_after_review_asks_and_yes_drops_choices` | After review, a new threshold asks first; yes drops every choice and rebuilds the groups. |
 | `test_no_leaves_everything_unchanged` | Answering NO does nothing at all: not even new photos are scanned, and groups, choices and threshold stay as they were. |
-| `test_anything_but_yes_counts_as_no` | Only YES drops the choices, so a typo can't throw away review work. |
+| `test_regroup_answered_no_changes_nothing` | Answering no to `regroup` with a new threshold keeps the groups and choices. |
 | `test_regroup_with_new_threshold_asks_too` | `regroup` with a new threshold asks the same question. |
 | `test_new_model_after_review_asks` | A new model (or image settings) after review asks too, because all groups are rebuilt. |
 | `test_same_threshold_keeps_choices_and_adds_new_photos` | With the same threshold nothing is asked: new photos join their group, the choices stay, and the group becomes pending again. |
@@ -203,9 +203,10 @@ These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same
 |---|---|
 | `test_apply_sends_to_trash_and_updates_status` | `apply` sends exactly the photos marked Remove to the Recycle Bin, records it, and `status` and review show the result (a group left with one photo disappears). |
 | `test_permanent_deletes_without_trash_and_folder_can_be_left_out` | `--permanent` really deletes instead of using the Recycle Bin, and with one processed folder the folder argument can be left out. |
-| `test_anything_but_YES_deletes_nothing` | Only typing `YES` deletes; "yes", an empty answer or no answer at all deletes nothing. |
+| `test_no_or_no_input_deletes_nothing` | Answering n or no, or giving no input at all (a script), deletes nothing. |
+| `test_only_y_or_n_is_accepted` | An empty answer or any other text is asked again ("Please type y or n."), so nothing is decided by accident; capitals don't matter. |
 | `test_edited_and_missing_photos_are_skipped` | A photo edited after review, or already deleted, is skipped with the reason, so `apply` never deletes something you didn't review. |
-| `test_whole_group_needs_a_second_YES` | Deleting every photo of a group needs a second confirmation, so a whole scene can't be lost by one slip. |
+| `test_whole_group_needs_a_second_yes` | Deleting every photo of a group needs a second confirmation, so a whole scene can't be lost by one slip. |
 | `test_yes_does_not_skip_the_whole_group_question` | `--yes` skips only the first question: deleting whole groups is still asked unless `--allow-whole-groups` is given, so a scripted `--yes` can't wipe out a scene by accident. |
 | `test_replaced_photo_is_not_deleted` | A different photo saved under the name of a removed one is not deleted, because it was never reviewed. |
 | `test_photo_restored_from_trash_comes_back_undecided` | A photo restored after `apply` is shown again with Keep selected instead of its old Remove, so it isn't deleted a second time by accident. |

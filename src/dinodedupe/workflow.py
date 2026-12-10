@@ -65,7 +65,7 @@ def _may_rebuild(store: Store, threshold: float, key: str) -> bool:
     """If all groups are about to be rebuilt (new threshold, or new model or image settings)
     and the folder has review choices, ask whether to drop them. The groups change, so the
     choices made for the old groups no longer fit. True if nothing needs asking or the user
-    typed YES (the choices are then dropped); False if the user said no."""
+    answered yes (the choices are then dropped); False if the user answered no."""
     old_threshold = store.get_meta(GROUP_THRESHOLD)
     old_key = store.get_meta(GROUP_EMBEDDING_KEY)
     choices = store.counts()["choices"]
@@ -80,7 +80,7 @@ def _may_rebuild(store: Store, threshold: float, key: str) -> bool:
     point(" ".join(reasons))
     point(f"All groups will be rebuilt and your Keep/Remove choices for {choices} photo(s) are dropped, "
           "so every group has to be reviewed again.")
-    if _ask("\nType YES to continue, or NO to stop: ") != "YES":
+    if not confirm("Drop the choices and rebuild the groups?"):
         point("Nothing done. Your groups and choices are unchanged.")
         return False
     store.clear_decisions()
@@ -303,7 +303,7 @@ def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: b
     """Delete the photos marked Remove, after showing what will happen and asking.
 
     `yes` skips the first question. Groups in which every photo would be deleted need
-    a second YES, which only `allow_whole_groups` skips.
+    a second yes, which only `allow_whole_groups` skips.
     """
     lib = _existing_library(folder)
     with Store(lib.db_path) as store:
@@ -323,11 +323,11 @@ def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: b
             for number, paths in plan.whole_groups:
                 print(f"  Group {number}: {', '.join(paths)}")
 
-        if not yes and _ask("\nType YES to delete them: ") != "YES":
+        if not yes and not confirm(f"Delete these {len(plan.photos)} photo(s)?"):
             point("Nothing deleted.")
             return
         if (plan.whole_groups and not allow_whole_groups
-                and _ask("\nType YES again to delete every photo of the groups above: ") != "YES"):
+                and not confirm("Also delete every photo of the groups above?")):
             point(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"\n'
                   "To delete whole groups without this question: dinodedupe apply --allow-whole-groups")
             return
@@ -345,12 +345,21 @@ def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: b
     point("Groups left with fewer than 2 photos no longer appear in review.")
 
 
-def _ask(prompt: str) -> str:
-    """The user's answer, or '' if there is no input to read."""
-    try:
-        return input(prompt).strip()
-    except EOFError:
-        return ""
+def confirm(question: str) -> bool:
+    """Ask a yes/no question. Only y or n (also yes or no, in any capitals) are accepted:
+    anything else, also an empty answer, asks again. With no input to read (e.g. the
+    command runs in a script), the answer is no."""
+    while True:
+        try:
+            answer = input(f"\n{question} [y/n]: ").strip().lower()
+        except EOFError:
+            print()
+            return False
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
+        point("Please type y or n.")
 
 
 def _size(n_bytes: int) -> str:
@@ -373,7 +382,7 @@ def reset_folder(folder: Path, embeddings: bool, decisions: bool, everything: bo
     else:
         what = "the embeddings, groups and Keep/Remove choices" if embeddings else "the Keep/Remove choices"
     point(f"This clears {what} of {lib.root}. Your photos are not touched.")
-    if not yes and _ask("Continue? [y/N]: ").lower() not in ("y", "yes"):
+    if not yes and not confirm("Continue?"):
         point("Nothing cleared.")
         return
 

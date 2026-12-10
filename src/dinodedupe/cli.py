@@ -205,7 +205,7 @@ def _choose_folder() -> Path:
         print(f"  {number}. {lib.root}  ({text})")
     while True:
         print()
-        number = typer.prompt("Which folder", type=int, default=1)
+        number = typer.prompt("Which folder (type its number)", type=int)   # no default: Enter asks again
         if 1 <= number <= len(choices):
             return choices[number - 1][0].root
         point(f"Please type a number from 1 to {len(choices)}.")
@@ -264,7 +264,7 @@ def apply(
     permanent: Annotated[bool, typer.Option(
         "--permanent", help="Delete for good instead of sending to the Recycle Bin.")] = False,
     yes: Annotated[bool, typer.Option(
-        "--yes", "-y", help="Don't ask 'Type YES to delete them' before deleting.")] = False,
+        "--yes", "-y", help="Don't ask 'Delete these photos? [y/n]' before deleting.")] = False,
     allow_whole_groups: Annotated[bool, typer.Option(
         "--allow-whole-groups",
         help="Don't ask again before deleting groups in which every photo is marked Remove. "
@@ -274,7 +274,7 @@ def apply(
 
     They go to the Recycle Bin unless --permanent is given. Photos that were edited
     or deleted since review are skipped. If every photo of a group is marked Remove,
-    a second YES is asked.
+    a second question is asked.
     """
     with _friendly_errors():
         workflow.apply_folder(folder or _choose_folder(), permanent, yes, allow_whole_groups)

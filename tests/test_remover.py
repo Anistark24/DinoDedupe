@@ -65,7 +65,7 @@ def store_of(folder):
 
 def test_apply_sends_to_trash_and_updates_status(folder, trash):
     mark(folder, a1_jpg="Keep", a2_jpg="Remove")
-    code, out = run("apply", folder, input="YES\n")
+    code, out = run("apply", folder, input="y\n")
     assert code == 0 and "1 photo(s)" in out and "to the Recycle Bin" in out
     assert trash == ["a2.jpg"] and not (folder / "a2.jpg").exists()
     with store_of(folder) as store:
@@ -85,12 +85,18 @@ def test_permanent_deletes_without_trash_and_folder_can_be_left_out(folder, monk
     assert not (folder / "b2.jpg").exists()
 
 
-def test_anything_but_YES_deletes_nothing(folder, trash):
+def test_no_or_no_input_deletes_nothing(folder, trash):
     mark(folder, a2_jpg="Remove")
-    for answer in ["yes\n", "\n", None]:
+    for answer in ["n\n", "NO\n", None]:                 # None: no input at all (e.g. a script)
         code, out = run("apply", folder, input=answer)
-        assert "Nothing deleted" in out
+        assert "Delete these 1 photo(s)? [y/n]" in out and "Nothing deleted" in out
     assert trash == [] and (folder / "a2.jpg").exists()
+
+
+def test_only_y_or_n_is_accepted(folder, trash):
+    mark(folder, a2_jpg="Remove")
+    code, out = run("apply", folder, input="\nmaybe\nYES\n")   # empty and "maybe" are asked again
+    assert out.count("Please type y or n.") == 2 and trash == ["a2.jpg"]
 
 
 def test_edited_and_missing_photos_are_skipped(folder, trash):
@@ -103,23 +109,23 @@ def test_edited_and_missing_photos_are_skipped(folder, trash):
     assert "Nothing to delete" in out and trash == []
 
 
-def test_whole_group_needs_a_second_YES(folder, trash):
+def test_whole_group_needs_a_second_yes(folder, trash):
     mark(folder, a1_jpg="Remove", a2_jpg="Remove")
-    code, out = run("apply", folder, input="YES\nno\n")
+    code, out = run("apply", folder, input="y\nn\n")
     assert "Group 1: a1.jpg, a2.jpg" in out and "Nothing deleted" in out and trash == []
-    code, out = run("apply", folder, input="YES\nYES\n")
+    code, out = run("apply", folder, input="y\ny\n")
     assert sorted(trash) == ["a1.jpg", "a2.jpg"]
 
 
 def test_yes_does_not_skip_the_whole_group_question(folder, trash):
     mark(folder, a1_jpg="Remove", a2_jpg="Remove")
-    for answer in ["no\n", None]:
+    for answer in ["n\n", None]:
         code, out = run("apply", folder, "--yes", input=answer)
-        assert "Type YES to delete them" not in out             # the first question is skipped ...
-        assert "Type YES again" in out and "Nothing deleted" in out   # ... the second is not
+        assert "Delete these" not in out                         # the first question is skipped ...
+        assert "Also delete every photo" in out and "Nothing deleted" in out   # ... the second is not
     assert trash == []
     code, out = run("apply", folder, "--yes", "--allow-whole-groups")
-    assert "Type YES" not in out and sorted(trash) == ["a1.jpg", "a2.jpg"]
+    assert "[y/n]" not in out and sorted(trash) == ["a1.jpg", "a2.jpg"]
 
 
 def test_replaced_photo_is_not_deleted(folder, trash):
@@ -234,8 +240,8 @@ def test_run_stops_when_choices_are_not_dropped(folder, monkeypatch):
     opened = []
     monkeypatch.setattr(workflow, "open_review", opened.append)
     mark(folder, a1_jpg="Keep", a2_jpg="Remove")
-    code, out = run("run", folder, "--threshold", "0.99", input="NO\n")
-    assert code == 0 and "Type YES to continue, or NO to stop" in out and "Nothing done" in out
+    code, out = run("run", folder, "--threshold", "0.99", input="n\n")
+    assert code == 0 and "Drop the choices and rebuild the groups? [y/n]" in out and "Nothing done" in out
     assert opened == []
     with store_of(folder) as store:
         assert store.counts()["choices"] == 2

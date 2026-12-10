@@ -188,7 +188,7 @@ def test_review_lists_folders_and_opens_the_chosen_one(photos, tmp_path, monkeyp
     for name in ["x.jpg", "y.jpg"]:
         write_photo(other, name, [0, 0, 1])
     run("process", other)
-    code, out = run("review", input="5\n2\n")                  # 5 is not on the list: asked again
+    code, out = run("review", input="\n5\n2\n")              # empty and 5 (not on the list): asked again
     assert code == 0
     assert f"1. {photos}  (2 of 2 groups pending)" in out
     assert f"2. {other}  (1 of 1 groups pending)" in out

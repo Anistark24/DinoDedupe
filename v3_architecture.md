@@ -119,10 +119,12 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 
 **Changed threshold or model settings:** the threshold and embedding key the current groups were built with are stored in `meta`. If `process` or `regroup` runs with a different threshold, or `process` with a different model, image size or resize mode, all groups are rebuilt (a new threshold needs no re-embedding) and the output says why, e.g. "Threshold changed from 0.65 to 0.7: rebuilding all groups."
 
+**Questions.** Every yes/no question of the command line works the same way: it ends with `[y/n]` and accepts only y or n (also yes or no, in any capitals). Anything else, also an empty answer, asks again ("Please type y or n."), so a slip of the Enter key never decides anything. With no input to read at all (the command runs in a script), the answer is no. The folder list of `review` and `apply` likewise needs a number: Enter alone asks again.
+
 **Review choices and rebuilt groups.** A Keep/Remove choice was made while looking at a group; after a full rebuild the groups are different, so the old choices no longer fit. Therefore:
-- If the folder has review choices (at least one group was submitted; choices already carried out by `apply` don't count) and the groups would be rebuilt, the command first explains why and asks: "Type YES to continue, or NO to stop". This is asked before anything else, so a NO doesn't waste a scan or embedding.
-- **YES** drops every choice (also the records of photos already deleted by `apply`) and rebuilds the groups: every group is shown as new on the review page.
-- Anything else, or no input, is **NO**: nothing is done, groups and choices stay as they were, and `run` doesn't open the review page. There is no option to answer YES in advance.
+- If the folder has review choices (at least one group was submitted; choices already carried out by `apply` don't count) and the groups would be rebuilt, the command first explains why and asks: "Drop the choices and rebuild the groups? [y/n]". This is asked before anything else, so a no doesn't waste a scan or embedding.
+- **Yes** drops every choice (also the records of photos already deleted by `apply`) and rebuilds the groups: every group is shown as new on the review page.
+- **No** (or no input at all): nothing is done, groups and choices stay as they were, and `run` doesn't open the review page. There is no option to answer yes in advance.
 - Without review choices nothing is asked; the groups are simply rebuilt.
 - **The same threshold never drops choices:** `process` with new photos, or `regroup` with the same threshold, keeps the groups and choices and only places photos that are in no group yet; the groups they join become pending again.
 - `reset --embeddings` clears the choices too (its confirmation says so), since the next `process` builds new groups.
@@ -142,7 +144,7 @@ Every command's `--help` explains each argument and option with its possible val
 | `dinodedupe run <folder> [same options as process]` | `process`, then `review` if there is at least one group (otherwise says there is nothing to review) |
 | `dinodedupe regroup <folder> --threshold X [--details]` | Group again from stored embeddings, without running the model: a new threshold rebuilds all groups (asking first and dropping the review choices, if there are any); the same threshold keeps groups and choices and only places photos in no group yet. Prints the number of groups, photos in groups, photos that are not duplicates, the largest group and a group size distribution. `--details` lists the files in each group |
 | `dinodedupe status [<folder>]` | Photos found, embedded, missing; groups, reviewed, pending; photos marked for removal; the device the next embedding would run on (CPU or GPU, from the `device` setting and the hardware). Which device made existing embeddings is not recorded: embeddings are float32 on every device, so they can be mixed |
-| `dinodedupe apply [<folder>] [--permanent] [--yes] [--allow-whole-groups]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks the user to type `YES` unless `--yes` is given. Deleting every photo of a group needs a second `YES`, which only `--allow-whole-groups` skips (e.g. for clearing out a gallery of unwanted photos); `--yes` does not. The only way to delete photos (see "Applying decisions" below) |
+| `dinodedupe apply [<folder>] [--permanent] [--yes] [--allow-whole-groups]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks "Delete these N photo(s)? [y/n]" unless `--yes` is given. Deleting every photo of a group needs a second yes, which only `--allow-whole-groups` skips (e.g. for clearing out a gallery of unwanted photos); `--yes` does not. The only way to delete photos (see "Applying decisions" below) |
 | `dinodedupe reset <folder> [--embeddings / --decisions / --all] [--yes]` | Clear the stored state for **that folder only**. Never touches photos. Asks for confirmation unless `--yes` is given. `--embeddings` also clears the groups and the Keep/Remove choices, so the next `process` embeds and groups from scratch (with the folder's last threshold) and everything is reviewed again; `--all` removes the folder from the registry. Works even if the photo folder no longer exists |
 | `dinodedupe relink <old path> <new path>` | Point a registered library at its new location after the folder was moved or renamed |
 | `dinodedupe config show` / `config set <key> <value>` | Saved default settings |
@@ -156,7 +158,7 @@ Every command's `--help` explains each argument and option with its possible val
 - its size and modification time still match the database. If not, it was edited after review, and the user is told to run `process` and review it again;
 - its path is inside the photo folder.
 
-If every present photo of a group is marked Remove, `apply` lists those groups and asks for a separate confirmation (a second `YES`), because that deletes every copy of the scene. `--yes` skips only the first question; this one is skipped only with `--allow-whole-groups`. Declining it deletes nothing.
+If every present photo of a group is marked Remove, `apply` lists those groups and asks a separate question ("Also delete every photo of the groups above? [y/n]"), because that deletes every copy of the scene. `--yes` skips only the first question; this one is skipped only with `--allow-whole-groups`. Declining it deletes nothing.
 
 After a successful deletion the photo is marked missing and the decision gets `applied_at`. A failed deletion is reported at the end and the photo is left as it was. Groups left with fewer than 2 photos disappear from review automatically.
 

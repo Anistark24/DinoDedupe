@@ -70,7 +70,7 @@ On Linux with an NVIDIA card it asks GPU or CPU (`--gpu` / `--cpu` skip the ques
 
 - **Update:** in the project folder run `git pull` (or download the ZIP again), then run the installer again.
 - **Switch between GPU and CPU:** run the installer again with `-Gpu` or `-Cpu` (`--gpu` / `--cpu` on Linux).
-- **Uninstall:** `uv tool uninstall dinodedupe`. This removes the program only. What DinoDedupe stored (the downloaded models and the data about your photo folders, never your photos) stays in its data folder until you delete it: `%LOCALAPPDATA%\DinoDedupe` on Windows, `~/Library/Application Support/DinoDedupe` on macOS, `~/.local/share/dinodedupe` on Linux.
+- **Uninstall:** `uv tool uninstall dinodedupe`. This removes the program only. What DinoDedupe stored (the downloaded models and the data about your photo folders, never your photos) stays in its data folder until you delete it: `%LOCALAPPDATA%\DinoDedupe` on Windows, `~/Library/Application Support/DinoDedupe` on macOS, `~/.local/share/dinodedupe` on Linux. uv also keeps the downloaded packages in its cache so reinstalling is fast; `uv cache clean` frees that space (it can be several GB).
 
 ## Using DinoDedupe
 

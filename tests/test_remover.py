@@ -117,12 +117,27 @@ def test_whole_group_needs_a_second_yes(folder, trash):
     assert sorted(trash) == ["a1.jpg", "a2.jpg"]
 
 
+def test_whole_groups_are_shown_only_after_the_first_yes(folder, trash):
+    mark(folder, a1_jpg="Remove", a2_jpg="Remove")
+    code, out = run("apply", folder, input="n\n")
+    assert "Delete these 2 photo(s)? [y/n]" in out and "WARNING" not in out and trash == []
+    code, out = run("apply", folder, input="y\nn\n")
+    assert out.index("Delete these 2 photo(s)?") < out.index("WARNING") < out.index("Delete every photo of these groups too?")
+
+
+def test_no_to_whole_groups_still_deletes_the_other_photos(folder, trash):
+    mark(folder, a1_jpg="Remove", a2_jpg="Remove", b1_jpg="Keep", b2_jpg="Remove")
+    code, out = run("apply", folder, input="y\nn\n")
+    assert "The photos of these groups are kept" in out
+    assert trash == ["b2.jpg"] and (folder / "a1.jpg").exists() and (folder / "a2.jpg").exists()
+
+
 def test_yes_does_not_skip_the_whole_group_question(folder, trash):
     mark(folder, a1_jpg="Remove", a2_jpg="Remove")
     for answer in ["n\n", None]:
         code, out = run("apply", folder, "--yes", input=answer)
         assert "Delete these" not in out                         # the first question is skipped ...
-        assert "Also delete every photo" in out and "Nothing deleted" in out   # ... the second is not
+        assert "Delete every photo of these groups too?" in out and "Nothing deleted" in out   # ... the second is not
     assert trash == []
     code, out = run("apply", folder, "--yes", "--allow-whole-groups")
     assert "[y/n]" not in out and sorted(trash) == ["a1.jpg", "a2.jpg"]

@@ -302,8 +302,9 @@ def print_status(folder: Path | None, settings: Settings) -> None:
 def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: bool = False) -> None:
     """Delete the photos marked Remove, after showing what will happen and asking.
 
-    `yes` skips the first question. Groups in which every photo would be deleted need
-    a second yes, which only `allow_whole_groups` skips.
+    `yes` skips the first question. Groups in which every photo would be deleted are shown
+    after it, with a second question, which only `allow_whole_groups` skips. Answering no
+    there keeps the photos of those groups and deletes the others.
     """
     lib = _existing_library(folder)
     with Store(lib.db_path) as store:
@@ -318,23 +319,27 @@ def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: b
 
         where = "permanently" if permanent else "to the Recycle Bin"
         point(f"{len(plan.photos)} photo(s) ({_size(plan.total_bytes)}) will be deleted {where} from {lib.root}.")
-        if plan.whole_groups:
-            point("WARNING: in these groups every photo is marked Remove, so no copy of the scene is kept:")
-            for number, paths in plan.whole_groups:
-                print(f"  Group {number}: {', '.join(paths)}")
-
         if not yes and not confirm(f"Delete these {len(plan.photos)} photo(s)?"):
             point("Nothing deleted.")
             return
-        if (plan.whole_groups and not allow_whole_groups
-                and not confirm("Also delete every photo of the groups above?")):
-            point(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"\n'
-                  "To delete whole groups without this question: dinodedupe apply --allow-whole-groups")
-            return
+
+        photos = plan.photos
+        if plan.whole_groups:
+            point("WARNING: in these groups every photo is marked Remove, so no copy of the scene would be kept:")
+            for number, paths in plan.whole_groups:
+                print(f"  Group {number}: {', '.join(paths)}")
+            if not allow_whole_groups and not confirm("Delete every photo of these groups too?"):
+                in_whole_groups = {path for _, paths in plan.whole_groups for path in paths}
+                photos = [photo for photo in photos if photo["rel_path"] not in in_whole_groups]
+                point(f'The photos of these groups are kept. To keep one photo of each: dinodedupe review "{lib.root}"\n'
+                      "To delete whole groups without this question: dinodedupe apply --allow-whole-groups")
+                if not photos:
+                    point("Nothing deleted.")
+                    return
 
         topic()
         space()
-        result = remover.delete_photos(store, lib.root, plan.photos, permanent)
+        result = remover.delete_photos(store, lib.root, photos, permanent)
 
     point(f"Deleted {result.deleted} photo(s), {_size(result.freed_bytes)}"
           + ("." if permanent else " (they can still be restored from the Recycle Bin)."))

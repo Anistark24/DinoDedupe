@@ -54,7 +54,7 @@ Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake f
 Shared test setup. Gives every test its own empty data folder (so your real one is never touched) and a small sample photo folder.
 
 ### `helpers.py`
-Shared helpers for the newer tests: a fake embedder that reads each fake "photo"'s embedding from the file itself, and a function that writes such a photo. (`test_workflow.py`, `test_review_app.py` and `test_remover.py` still have their own copy of the fake embedder.)
+Shared test helpers: a fake embedder that reads each fake "photo"'s embedding from the file itself, and a function that writes such a photo. Used by `test_workflow.py`, `test_remover.py`, `test_cli.py` and `test_end_to_end.py`. (`test_review_app.py` has its own fake embedder, because its photos must be real images that the review page can show.)
 
 ### `test_cli.py`: the command line
 | Test | Why it matters |

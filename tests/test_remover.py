@@ -1,16 +1,16 @@
 """Tests of apply, reset, relink and run, through the real command line (CliRunner).
 
-As in test_workflow.py, each test "photo" is a text file holding its own embedding.
+With the fake embedder from helpers.py, each test "photo" is a text file holding its
+own embedding.
 """
 
 import os
 
-import numpy as np
 import pytest
-import torch
+from helpers import use_fake_embedder, write_photo
 from typer.testing import CliRunner
 
-from dinodedupe import cli, embedder, library, remover, workflow
+from dinodedupe import cli, library, remover, workflow
 from dinodedupe.config import Settings
 from dinodedupe.store import Store
 
@@ -18,25 +18,14 @@ VECTORS = {"a1.jpg": [1, 0, 0], "a2.jpg": [0.99, 0.1, 0],
            "b1.jpg": [0, 1, 0], "b2.jpg": [0.05, 0.99, 0], "c.jpg": [0, 0, 1]}
 
 
-class FakeEmbedder:
-    def __init__(self, settings):
-        self.device = torch.device("cpu")
-
-    def embed_photos(self, root, todo, save, progress=True):
-        items = [(image_id, np.array((root / rel).read_text().split(","), dtype=np.float32))
-                 for image_id, rel in todo]
-        save(items)
-        return embedder.EmbedResult(embedded=len(items))
-
-
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     """A processed folder with two groups: a1+a2 and b1+b2."""
-    monkeypatch.setattr(embedder, "Embedder", FakeEmbedder)
+    use_fake_embedder(monkeypatch)
     root = tmp_path / "Photos"
     root.mkdir()
     for name, vector in VECTORS.items():
-        write(root, name, vector)
+        write_photo(root, name, vector)
     workflow.process_folder(root, Settings())
     return root
 
@@ -56,12 +45,8 @@ def trash(tmp_path, monkeypatch):
     return sent
 
 
-def write(root, name, vector):
-    (root / name).write_text(",".join(str(v) for v in vector))
-
-
 def mark(folder, **decisions):
-    """mark(folder, a2="Remove") saves decisions by file name (dots written as _)."""
+    """mark(folder, a2_jpg="Remove") saves decisions by file name (dots written as _)."""
     with Store(library.get(folder).db_path) as store:
         ids = {row["rel_path"]: row["id"] for row in store.conn.execute("SELECT id, rel_path FROM images")}
         store.save_decisions([(ids[name.replace("_", ".")], d) for name, d in decisions.items()])
@@ -110,7 +95,7 @@ def test_anything_but_YES_deletes_nothing(folder, trash):
 
 def test_edited_and_missing_photos_are_skipped(folder, trash):
     mark(folder, a2_jpg="Remove", b2_jpg="Remove")
-    write(folder, "a2.jpg", [0.99, 0.1, 0.0])   # edited after review (not processed again)
+    write_photo(folder, "a2.jpg", [0.99, 0.1, 0.0])   # edited after review (not processed again)
     (folder / "b2.jpg").unlink()                 # deleted by hand
     code, out = run("apply", folder, "--yes")
     assert "a2.jpg: changed since it was reviewed" in out
@@ -141,7 +126,7 @@ def test_replaced_photo_is_not_deleted(folder, trash):
     mark(folder, a2_jpg="Remove")
     (folder / "a2.jpg").unlink()
     workflow.process_folder(folder, Settings())
-    write(folder, "a2.jpg", [0.5, 0.5, 0.7])     # a different photo with the same name
+    write_photo(folder, "a2.jpg", [0.5, 0.5, 0.7])     # a different photo with the same name
     workflow.process_folder(folder, Settings())
     code, out = run("apply", folder, "--yes")
     assert "No photos are marked Remove" in out
@@ -231,15 +216,15 @@ def test_relink_unknown_folder(tmp_path):
 
 
 def test_run_processes_then_reviews(tmp_path, monkeypatch):
-    monkeypatch.setattr(embedder, "Embedder", FakeEmbedder)
+    use_fake_embedder(monkeypatch)
     opened = []
     monkeypatch.setattr(workflow, "open_review", opened.append)
     root = tmp_path / "Photos"
     root.mkdir()
-    write(root, "x.jpg", [1, 0, 0])
-    write(root, "y.jpg", [0, 1, 0])
+    write_photo(root, "x.jpg", [1, 0, 0])
+    write_photo(root, "y.jpg", [0, 1, 0])
     code, out = run("run", root)
     assert code == 0 and "nothing to review" in out and opened == []
-    write(root, "x2.jpg", [0.99, 0.1, 0])
+    write_photo(root, "x2.jpg", [0.99, 0.1, 0])
     code, out = run("run", root)
     assert code == 0 and opened == [root]

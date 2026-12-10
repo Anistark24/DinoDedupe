@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–8 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests; `uv.lock` and both installers, with `install.ps1` tested on Windows. Step 9 in progress: Apache 2.0 license, v2 files removed, README and CLI guide written; left: version 3.0.0, final install check, merge).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–8 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests; `uv.lock` and both installers, with `install.ps1` tested on Windows. Step 9 in progress: Apache 2.0 license, v2 files removed, README and CLI guide written, version 3.0.0, final Windows install (`install.ps1 -Cpu`) checked; left: merge into `main` and tag `v3.0`).
 
 ## Goal
 

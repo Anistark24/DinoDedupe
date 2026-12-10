@@ -6,7 +6,9 @@ What each file does and why the tool needs it. Updated with each build step.
 
 | File | What it does |
 |---|---|
-| `pyproject.toml` | Defines the package: name, version, Python 3.12+, dependencies (as version ranges), and the `dinodedupe` command. `pip install -e .` and the installers read it. |
+| `pyproject.toml` | Defines the package: name, version, author, license (Apache-2.0), Python 3.12+, dependencies (as version ranges), and the `dinodedupe` command. `pip install -e .` and the installers read it. |
+| `LICENSE` | The Apache License 2.0, unchanged from apache.org: anyone may use, change and share DinoDedupe, also commercially, if they keep the license and the `NOTICE` and mark changed files. |
+| `NOTICE` | The copyright line (Aniket Bhatia, 2026) and the credit to DINOv2 by Meta AI Research. Apache 2.0 requires anyone who redistributes DinoDedupe to pass this file on, so the credit can't be dropped quietly. |
 | `uv.lock` | The exact version of every package DinoDedupe uses, directly or indirectly, for Windows, macOS and Linux. The installers install exactly these versions, so every install is the same as the tested one. Updated only on purpose: `uv lock --upgrade`, run the tests, commit. |
 | `install.ps1` | Windows installer: installs uv if needed, asks GPU or CPU version of PyTorch when an NVIDIA card is found (`-Gpu` / `-Cpu` skip the question), installs DinoDedupe with the versions from `uv.lock`, puts `dinodedupe` on the PATH and checks that it runs. Its closing messages use the program's spacing (one empty line between points, two between topics). Run with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
 | `install.sh` | The same for macOS and Linux (`--gpu` / `--cpu`). On macOS the standard PyTorch is installed, which uses the Apple GPU. Same spacing in its closing messages. Written to work with the old bash 3.2 of macOS; not tested on a Mac or Linux yet. |

@@ -1,0 +1,10 @@
+DinoDedupe
+Copyright 2026 Aniket Bhatia
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+DinoDedupe uses the DINOv2 models by Meta AI Research (Oquab et al., 2023,
+"DINOv2: Learning Robust Visual Features without Supervision",
+https://github.com/facebookresearch/dinov2), licensed under the Apache License,
+Version 2.0. The models are not included here: they are downloaded from
+Hugging Face (facebook/dinov2-small, -base, -large) when first used.

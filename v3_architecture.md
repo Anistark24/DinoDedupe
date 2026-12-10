@@ -17,7 +17,7 @@ Keep everything v2 does (DINOv2 embeddings, resumable incremental embedding, gre
 - **No copy step.** There are no `group_N` folders and no copy log. The review UI shows the original photos directly.
 - **No CSV or NPZ files.** All state is in one SQLite database per photo folder, stored centrally.
 - **No `max_group_size`.** Every photo that matches a group's anchor goes into that group.
-- **Incremental grouping.** `process` adds new photos to existing groups and keeps group numbers stable. `regroup` does a full rebuild.
+- **Incremental grouping.** `process` adds new photos to existing groups and keeps group numbers stable. A new threshold, or new model settings, rebuild all groups (asking first if there are review choices, which are then dropped).
 
 ## Package layout
 
@@ -28,6 +28,8 @@ DinoDedupe/
 ├── uv.lock                   # exact, cross-platform pinned versions of every package; the installer installs exactly these
 ├── install.ps1               # Windows installer
 ├── install.sh                # macOS / Linux installer (written carefully, untested)
+├── LICENSE                   # Apache License 2.0 (unchanged text)
+├── NOTICE                    # copyright (Aniket Bhatia) and credit to DINOv2; must be kept by anyone redistributing
 ├── .gitattributes            # LF line endings for every text file on every machine (install.sh needs LF to run on macOS/Linux)
 ├── README.md                 # includes a step-by-step install + usage guide
 ├── FILES.md                  # what every file and test does

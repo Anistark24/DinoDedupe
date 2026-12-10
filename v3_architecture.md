@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–7 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–7 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests. Step 8: `uv.lock` and both installers written; locked install verified in a temporary folder; real Windows run pending).
 
 ## Goal
 
@@ -175,17 +175,20 @@ Settings removed from v2: `embedding_dim`, `checkpoint_chunk_size`, `embedding_d
 
 `install.ps1` (Windows) and `install.sh` (macOS/Linux) do the same steps:
 
-1. Install `uv` if it's missing. It's a single program and doesn't need admin rights.
-2. Let uv provide a suitable Python (3.12 or newer), so Python doesn't need to be installed beforehand.
+1. Install `uv` if it's missing. It's a single program and doesn't need admin rights. An existing uv older than 0.13 is refused with a hint to run `uv self update`.
+2. Let uv provide Python 3.12 (the tested version), so Python doesn't need to be installed beforehand.
 3. Choose the PyTorch build:
-   - NVIDIA GPU detected (`nvidia-smi`): **ask** "GPU version (about 2.5 GB, much faster) or CPU version (about 200 MB)?"
-   - no NVIDIA GPU: CPU build. On a Mac the standard build uses the Apple GPU automatically.
+   - NVIDIA GPU detected (`nvidia-smi -L` works): **ask** "GPU version (about 2.5 GB, much faster) or CPU version (about 200 MB)?" (Enter = GPU). GPU uses `--torch-backend auto`, which picks the CUDA build matching the driver (on the development machine: `torch 2.15.0+cu132` for CUDA 13.2).
+   - no NVIDIA GPU: CPU build (`--torch-backend cpu`).
+   - macOS: no choice and no `--torch-backend`; the standard build uses the Apple GPU automatically.
    - `-Gpu` / `-Cpu` (`--gpu` / `--cpu`) skip the question.
 4. Install DinoDedupe from the cloned folder as an isolated uv tool, with exactly the versions in `uv.lock` (see "Dependencies"), and make sure uv's tools folder is on the PATH so `dinodedupe` can be run (the user may need to open a new terminal).
 5. Check the install with `dinodedupe --version` and `dinodedupe status`, which shows the device embedding would run on. If the GPU build was chosen but the CPU is used, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
 6. Print the next steps, how to switch builds later (re-run the installer with `-Gpu` or `-Cpu`) and how to uninstall.
 
 There's no fallback installer without uv.
+
+`install.ps1` is plain ASCII (Windows PowerShell 5.1 misreads other characters in files without a BOM) and is started with `powershell -ExecutionPolicy Bypass -File install.ps1`, because Windows blocks scripts by default. `install.sh` avoids features missing from the bash 3.2 that macOS ships with.
 
 ## Dependencies
 
@@ -210,4 +213,4 @@ The user runs `git clone`, then the installer, following the step-by-step guide 
 
 ## Open decisions
 
-None at the moment.
+- **HEIC (iPhone photos) in the installer:** ask during install, a switch (`-Heic` / `--heic`), or only a note in the README.

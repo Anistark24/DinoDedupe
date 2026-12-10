@@ -91,6 +91,8 @@ Use `typer.testing.CliRunner` for CLI tests.
 
 ### Step 8: installers
 
+**Progress:** `uv.lock` generated (92 packages; every Windows version equals the dev env, torch 2.15.0). Verified in a temporary tools folder (`UV_TOOL_DIR` / `UV_TOOL_BIN_DIR`): `uv export --frozen --no-hashes --no-dev --no-emit-project` + `uv tool install --constraints ... --torch-backend cpu` installs exactly the locked versions (67 packages + dinodedupe), and `--torch-backend auto` resolves `torch 2.15.0+cu132` on this machine (dry run). `install.ps1` (ASCII, parses) and `install.sh` (bash 3.2 compatible, `bash -n` OK, option handling tested) written. **Still to do:** real `install.ps1 -Cpu` run on this machine (asks first), HEIC decision, then commit.
+
 Files: `install.ps1` (Windows), `install.sh` (macOS/Linux, written carefully but untested). (`.gitattributes` is already done: `* text=auto eol=lf` plus `*.sh text eol=lf`.)
 
 Both installers:

@@ -6,7 +6,10 @@ What each file does and why the tool needs it. Updated with each build step.
 
 | File | What it does |
 |---|---|
-| `pyproject.toml` | Defines the package: name, version, Python 3.12+, dependencies, and the `dinodedupe` command. `pip install -e .` and the installers read it. |
+| `pyproject.toml` | Defines the package: name, version, Python 3.12+, dependencies (as version ranges), and the `dinodedupe` command. `pip install -e .` and the installers read it. |
+| `uv.lock` | The exact version of every package DinoDedupe uses, directly or indirectly, for Windows, macOS and Linux. The installers install exactly these versions, so every install is the same as the tested one. Updated only on purpose: `uv lock --upgrade`, run the tests, commit. |
+| `install.ps1` | Windows installer: installs uv if needed, asks GPU or CPU version of PyTorch when an NVIDIA card is found (`-Gpu` / `-Cpu` skip the question), installs DinoDedupe with the versions from `uv.lock`, puts `dinodedupe` on the PATH and checks that it runs. Run with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
+| `install.sh` | The same for macOS and Linux (`--gpu` / `--cpu`). On macOS the standard PyTorch is installed, which uses the Apple GPU. Written to work with the old bash 3.2 of macOS; not tested on a Mac or Linux yet. |
 | `v3_architecture.md` | The agreed design of v3: commands, state, grouping, defaults, installers. The reference for the build. |
 | `FILES.md` | This file: a short guide to every file and test. |
 | `remaining_work.md` | What is done, the working rules, and a detailed description of the remaining build steps, so a new session can resume the work. |
@@ -33,8 +36,6 @@ What each file does and why the tool needs it. Updated with each build step.
 | `remover.py` | The deleting part of `apply`: checks every photo marked Remove (still there, unchanged since review, inside the photo folder), finds groups in which every photo would be deleted, and deletes to the Recycle Bin or permanently, recording each deletion straight away. |
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
 | `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
-
-Still to come: `install.ps1`, `install.sh` and `uv.lock` (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 

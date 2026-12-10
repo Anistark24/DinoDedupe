@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.27"]   # 1.27: license expressions (PEP 639)
+build-backend = "hatchling.build"
+
+[project]
+name = "dinodedupe"
+version = "3.0.0"
+description = "Find near-duplicate photos with DINOv2 and choose which ones to keep."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Aniket Bhatia" }]
+dependencies = [
+    "torch>=2.5",
+    "transformers>=5.0",
+    "huggingface-hub>=1.0",
+    "numpy>=2.0",
+    "pillow>=11.0",
+    "pillow-heif>=0.18",          # HEIC/HEIF photos (iPhone)
+    "streamlit>=1.50",
+    "send2trash>=1.8",
+    "tqdm>=4.66",
+    "typer>=0.15",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+dinodedupe = "dinodedupe.cli:start"
+
+[project.urls]
+Repository = "https://github.com/Anistark24/DinoDedupe"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dinodedupe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

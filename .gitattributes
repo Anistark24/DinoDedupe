@@ -1,0 +1,7 @@
+# Every text file is stored and checked out with LF line endings on every machine,
+# whatever Git's core.autocrlf setting is, so the files are identical on Windows,
+# macOS and Linux. Git detects binary files (photos, databases) and leaves them alone.
+* text=auto eol=lf
+
+# Shell scripts must have LF to run on macOS and Linux (already covered above).
+*.sh text eol=lf

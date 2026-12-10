@@ -1,114 +1,105 @@
-# DinoDedupe: Near-Duplicate Photo Finder
+# DinoDedupe: near-duplicate photo finder
 
-DinoDedupe finds photos in a folder that show the same scene or subject, such as burst shots or several attempts at the same picture, and groups them so you can quickly decide which ones to keep. You no longer have to scroll through a whole photo library by hand.
+Phones and cameras make it easy to take ten shots of the same moment: burst shots, a few attempts at the same picture, the same scene from a slightly different angle. Over time a photo library fills up with near-duplicates, and finding them by scrolling through thousands of photos takes hours.
 
-It uses a pretrained **DINOv2** vision model to turn every photo into a numeric "embedding", then groups photos whose embeddings are similar. It never changes your photos on its own: the detector only makes **copies** of grouped photos, you review them in a simple web page, and a separate script deletes the photos you rejected.
+DinoDedupe finds them for you. It looks at every photo in a folder (including its sub-folders), groups the photos that show the same scene, and lets you choose in your browser which ones to keep. Only after you confirm does it delete the ones you rejected, to the Recycle Bin by default.
+
+- **Finds real near-duplicates**, not only identical files: photos that were shifted, cropped, brightened or taken a moment apart still end up in the same group.
+- **Safe:** your photos are never moved, copied or changed. Nothing is deleted until you have reviewed a group and confirmed, and DinoDedupe warns you before it would delete every copy of a scene.
+- **Resumable:** you can stop at any point (while embedding or reviewing) and continue later. When you add new photos, only those are processed.
+- **Private:** everything runs on your own computer. The review page can only be opened from that computer.
+- **Works with** JPG, PNG, BMP, TIFF, WEBP and iPhone photos (HEIC/HEIF). RAW files are not supported.
 
 ## How it works
 
-1. **Detect:** each photo is converted to a 768-number embedding with DINOv2. Photos are compared with cosine similarity, and photos above a similarity threshold are put in the same group.
-2. **Review:** a Streamlit page shows one group at a time. You mark each photo as Keep or Remove, and you can come back over several sittings.
-3. **Delete:** a small script removes the photos you rejected (to the Recycle Bin or permanently) and clears the temporary copies.
+1. **Process:** DinoDedupe turns every photo into an *embedding*, a list of numbers that describes what the photo shows, using Meta's [DINOv2](https://github.com/facebookresearch/dinov2) image model. Photos whose embeddings are similar enough (above a *threshold* you can tune) are put into the same group.
+2. **Review:** a page opens in your browser and shows one group at a time. You mark each photo **Keep** or **Remove**.
+3. **Apply:** DinoDedupe deletes the photos you marked Remove, after showing what it will delete and asking you to confirm.
 
-## The three scripts
+Everything is done with one command, `dinodedupe`, for example:
 
-| Script | What it does |
-|---|---|
-| `detector.py` | Scans a photo folder (including sub-folders), creates DINOv2 embeddings in batches, saves them as resumable `.npz` checkpoints, groups similar photos, and **copies** each group into its own folder (`group_1`, `group_2`, ...). Your originals are never touched. It also writes `image_similarity_groups.csv` and `image_copy_log.csv`. |
-| `reviewer.py` | A Streamlit web page that shows one group at a time with a Keep / Remove choice for each photo. A group's choices are saved only when you submit the complete group, so you can stop at any time and continue later. You can skip a group, or reopen a finished group to change your choices. Saved decisions go to `review_progress.csv`. |
-| `remover.py` | Reads `review_progress.csv`, deletes the original photos marked **Remove** (sent to the Recycle Bin or deleted permanently, your choice), and deletes the copies of all reviewed photos from the output folder. |
+```
+dinodedupe process "C:\Users\You\Pictures\Holiday"
+dinodedupe review "C:\Users\You\Pictures\Holiday"
+dinodedupe apply "C:\Users\You\Pictures\Holiday"
+```
 
-## Model
+Every command, option and default is explained in the **[CLI guide](CLI_GUIDE.md)** (see [Using DinoDedupe](#using-dinodedupe) below).
 
-- **DINOv2 ViT-B/14** (`facebook/dinov2-base`), loaded through Hugging Face Transformers and run with PyTorch.
-- The embedding used is the model's CLS token: 768 numbers per photo.
-- Photos are resized to 224 x 224, either by centre cropping or by squashing the whole frame (`resize_mode` setting).
-- The model name and embedding size are set in the configuration block at the top of the detector. If you change the model, set the matching embedding size and re-create the embeddings.
+## Installing on a new computer
 
-## Installation
+You need about 2 GB of free disk space for the CPU version (about 6 GB for the GPU version), including the model, and an internet connection during the installation. You don't need to install Python: the installer takes care of it.
 
-```bash
-git clone https://github.com/<your-username>/DinoDedupe.git
+### Windows 10 / 11
+
+1. **Get the project.** Either install [Git](https://git-scm.com/download/win) and run in a terminal:
+   ```
+   git clone https://github.com/Anistark24/DinoDedupe.git
+   cd DinoDedupe
+   ```
+   or, without Git, click **Code → Download ZIP** on this page, unzip it, and open a terminal in the unzipped folder.
+2. **Run the installer** in that folder:
+   ```
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
+   - It installs [uv](https://docs.astral.sh/uv/) (a small tool that installs Python programs) if needed, then DinoDedupe with exactly the tested versions of everything it uses.
+   - If your computer has an NVIDIA graphics card, it asks whether to install the **GPU version** (about 2.5 GB, much faster) or the **CPU version** (about 200 MB). Press Enter for the GPU version. To skip the question, add `-Gpu` or `-Cpu`.
+   - At the end it shows the installed version and whether embedding will run on the GPU or the CPU.
+3. **Open a new terminal** and check that it works:
+   ```
+   dinodedupe --help
+   ```
+   If `dinodedupe` is not found: a terminal inside an editor such as VS Code only finds it after the editor is closed completely and opened again.
+4. **Start using it** with the quick start in the **[CLI guide](CLI_GUIDE.md#quick-start)**.
+
+The first time you process photos, DinoDedupe downloads the DINOv2 model (about 350 MB for the default size). After that it works without an internet connection.
+
+### macOS and Linux
+
+The same steps, with the shell installer:
+
+```
+git clone https://github.com/Anistark24/DinoDedupe.git
 cd DinoDedupe
-python -m venv venv
-venv\Scripts\activate          # Windows   (macOS/Linux: source venv/bin/activate)
-pip install -r requirements.txt
+bash install.sh
 ```
 
-For an NVIDIA GPU, install the CUDA build of PyTorch first using the command from [pytorch.org](https://pytorch.org). The first run downloads about 350 MB of model weights.
+On Linux with an NVIDIA card it asks GPU or CPU (`--gpu` / `--cpu` skip the question). On a Mac the standard version is installed, which uses the Apple GPU automatically. Note: the shell installer has not yet been tested on a real Mac or Linux machine.
 
-## Usage
+### Updating, switching and uninstalling
 
-**1. Find duplicate groups.** Edit the settings block at the top of `detector.py`, then run it (as a script or in a notebook):
+- **Update:** in the project folder run `git pull` (or download the ZIP again), then run the installer again.
+- **Switch between GPU and CPU:** run the installer again with `-Gpu` or `-Cpu` (`--gpu` / `--cpu` on Linux).
+- **Uninstall:** `uv tool uninstall dinodedupe`. This removes the program only. What DinoDedupe stored (the downloaded models and the data about your photo folders, never your photos) stays in its data folder until you delete it: `%LOCALAPPDATA%\DinoDedupe` on Windows, `~/Library/Application Support/DinoDedupe` on macOS, `~/.local/share/dinodedupe` on Linux. uv also keeps the downloaded packages in its cache so reinstalling is fast; `uv cache clean` frees that space (it can be several GB).
 
-```bash
-python detector.py
-```
+## Using DinoDedupe
 
-| Setting | Meaning |
-|---|---|
-| `source_folder_path` | Folder with your photos (searched recursively) |
-| `output_parent_path` | Folder where the `group_N` folders are created. It must be outside the source folder. |
-| `similarity_detector_files_path` | Where embeddings, checkpoints and CSV files are stored |
-| `similarity_threshold` | Minimum cosine similarity for two photos to be grouped. Tune it on your own photos. |
-| `max_group_size` | `"No Limit"` or a number: the most photos allowed in one group |
-| `image_size`, `resize_mode` | Size of the image given to the model, and `"crop"` or `"squash"` |
-| `inference_batch_size`, `checkpoint_chunk_size` | Photos per model batch (default 4) and embeddings per `.npz` file (default 500) |
-| `reset_embeddings` | `True` deletes saved embeddings and starts again. Use it after changing `image_size`, `resize_mode` or the model. |
+The **[CLI guide](CLI_GUIDE.md)** is the place to explore everything DinoDedupe can do:
 
-Embeddings are saved as they are made, so an interrupted run resumes where it stopped, and new photos added to the folder are embedded without redoing the old ones.
+- a quick start for your first folder;
+- every command (including `config` and `model`) with its options and their defaults;
+- how to use the review page, tune the threshold and delete safely;
+- the saved settings, where data is stored, moving a folder, and troubleshooting.
 
-**2. Review the groups.** Set `copy_log_csv_path` at the top of `reviewer.py` to the `image_copy_log.csv` from step 1, then start the app:
-
-```bash
-streamlit run reviewer.py
-```
-
-Choose Keep or Remove for each photo, then:
-
-- **Submit and next group** saves the choices for the complete group and moves to the next group that is not finished.
-- **Skip this group** moves on without saving anything for the current group, so it is shown again next time.
-- **Submit and exit** saves the current group and shows a message that you can close the page.
-- **Go to group** (sidebar) lists every group, with ✅ for finished groups and ⏳ for the rest. Open a finished group to see the choices you saved, change them, and submit again to update them.
-
-Choices are written to disk only when you submit a complete group. If you close the app in the middle of a group, that group's unsaved choices are discarded and the group is shown again next time. When you start the app again it opens the first group that is not finished. The page shows the path of the status file, `review_progress.csv`.
-
-**3. Delete the rejected photos.** Set `status_csv_path` in `remover.py` to that `review_progress.csv`, choose `delete_mode` (`"trash"` or `"permanent"`) and run:
-
-```bash
-python remover.py
-```
-
-The script shows how many files it will delete and asks you to type `YES`. A copy of a kept photo is left in place if its original no longer exists, so the last copy of a photo is never deleted.
-
-## Folder layout
-
-```
-Photography/
-├── MyPhotos/                      your photos (never modified by the detector)
-├── Duplicate_groups/              output folder
-│   ├── group_1/
-│   └── group_2/
-└── similarity_detector_files/
-    ├── embeddings_part_001.npz
-    ├── image_similarity_groups.csv
-    ├── image_copy_log.csv
-    └── review_progress.csv        created by the review app
-```
-
-## Notes and limitations
-
-- **Tune the threshold.** Near-identical burst shots group at high similarity values. Photos of the same subject taken from different positions need a lower threshold, which also makes it more likely that unrelated scenes are merged.
-- **Grouping is greedy.** The first unassigned photo in file order becomes the anchor of a group, so results depend on the order of the files and groups are not guaranteed to be transitive.
-- **Cropping.** With `resize_mode = "crop"` the model sees only the centre of each photo. `"squash"` keeps the whole frame but stretches it slightly.
-- **Speed.** Embedding runs on the CPU unless a GPU build of PyTorch is installed.
-- **Formats.** JPG, PNG, BMP, TIFF and WEBP are supported. HEIC works after `pip install pillow-heif` and adding the extension to `supported_extensions`. RAW files are not supported.
+You can also run `dinodedupe --help`, or `dinodedupe <command> --help` for one command.
 
 ## Project history
 
-- **Version 1:** duplicate photos were moved into group folders, and you deleted the unwanted ones by hand. A second script then used the copy log to move the photos that were left back to their original locations.
-- **Version 2 (this repository):** the manual clean-up is replaced by a Streamlit page where you choose Keep or Remove for each photo. A final script deletes the rejected photos and clears the temporary copies, so nothing has to be moved back.
+- **Version 1:** duplicate photos were moved into group folders, you deleted the unwanted ones by hand, and a second script moved the remaining photos back to where they came from.
+- **Version 2:** a notebook copied each group into its own folder, a Streamlit page let you choose Keep or Remove, and a script deleted the rejected photos and the copies. Settings were edited in the code, and progress was kept in CSV files. Version 2 is still available under the tag [`v2.0`](https://github.com/Anistark24/DinoDedupe/tree/v2.0).
+- **Version 3 (this version):** one installable command, `dinodedupe`, with a one-step installer. No copies are made: the review page shows your original photos. All progress is kept in a small database per photo folder, outside the folder itself, so new photos are added to the existing groups and nothing is processed twice. Settings are changed with `dinodedupe config` or command options instead of in the code.
+
+## License
+
+DinoDedupe is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Aniket Bhatia. If you share or build on it, keep the [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) files with it.
 
 ## Acknowledgements
 
-Built with [DINOv2](https://github.com/facebookresearch/dinov2) by Meta AI (Oquab et al., 2023), released under the Apache 2.0 license.
+DinoDedupe is built on **DINOv2** by Meta AI Research:
+
+> Maxime Oquab, Timothée Darcet, Théo Moutakanni, et al. *DINOv2: Learning Robust Visual Features without Supervision.* 2023. [arXiv:2304.07193](https://arxiv.org/abs/2304.07193)
+
+- Code and models: [github.com/facebookresearch/dinov2](https://github.com/facebookresearch/dinov2), licensed under the Apache License 2.0.
+- DinoDedupe downloads the models from Hugging Face ([facebook/dinov2-small](https://huggingface.co/facebook/dinov2-small), [-base](https://huggingface.co/facebook/dinov2-base), [-large](https://huggingface.co/facebook/dinov2-large)) when they are first used; they are not included in this project.
+
+It also uses [PyTorch](https://pytorch.org), [Hugging Face Transformers](https://github.com/huggingface/transformers), [Streamlit](https://streamlit.io), [Typer](https://typer.tiangolo.com), [Pillow](https://python-pillow.org) with [pillow-heif](https://github.com/bigcat88/pillow_heif), and [uv](https://docs.astral.sh/uv/).

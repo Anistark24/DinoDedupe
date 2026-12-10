@@ -17,7 +17,7 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 - **Git:** one commit per step on the `v3` branch. **No `Co-Authored-By` line** in commit messages. **Never push without asking.**
 - Never touch the user's real photos or real data folder in tests. Tests use `DINODEDUPE_HOME` (set automatically by `tests/conftest.py`). For manual CLI tries, set `DINODEDUPE_HOME` to a temporary folder and copy the base model into its `models\base`, so the real registry stays clean.
 
-## Done (steps 1–6)
+## Done (steps 1–7)
 
 | Step | What was built |
 |---|---|
@@ -26,13 +26,13 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 | 3. Embedder and models | `embedder.py` (same embeddings as v2, verified to cosine 1.00000; photos load in background threads; saves every 64 photos; Ctrl+C keeps finished work; device choice with clear GPU errors), `models.py` (only `config.json` + `model.safetensors` downloaded into `<data dir>\models\<name>`), `model list/download/remove`. |
 | 4. Grouping | `grouping.py` (v2's greedy anchor grouping, verified identical to v2; anchor matching), `workflow.py` (`process`, `regroup`, `status`), `errors.py` (`UserError`). Full vs incremental grouping, per-folder sticky threshold, rebuild with a message on threshold change, edited photos regrouped, groups with < 2 present photos hidden but anchors kept. |
 | 5. Review page | `review_app.py` (Streamlit, same behaviour as v2's reviewer plus resolution/size per photo; listens on localhost only), `review [folder]` with a numbered folder list when no folder is given. |
-
 | Fixes before step 6 | Changed or replaced photos lose their old decision; review page marks groups with a photo that can't be shown (⚠️) and explains them at the end; `huggingface-hub` declared. |
 | 6. apply, reset, relink, run | `remover.py` (checks and deletion), the four commands in `workflow.py` / `cli.py`, `reset --yes`, `tests/test_remover.py`. `reset --embeddings` keeps the folder's threshold. `review` now checks the grouping key (cleared by `reset --embeddings`) instead of the threshold. A photo restored after `apply` comes back undecided. `--yes` skips only the first `apply` question; whole groups need `--allow-whole-groups`. |
 | Line endings | `.gitattributes` added early: LF for every text file on every machine, so no more LF/CRLF warnings. |
 | Help texts | Every option's `--help` gives its possible values and default; plain help layout (no misleading `<bool>`), fits 80 columns; `config set --help` lists every setting. `tests/test_cli.py` started (3 help tests). |
+| 7. End-to-end and CLI tests | `tests/test_cli.py` (help, errors for wrong input, config, model, folder choice), `tests/test_end_to_end.py` (full scenario; real base model, skipped if not downloaded), `tests/helpers.py` (shared fake embedder). Bug found and fixed: choosing a folder by number crashed (`click.IntRange` doesn't work with the Typer version's own copy of Click); `cli.py` no longer imports `click`. |
 
-85 tests pass. Every command is implemented.
+104 tests pass (about 20 s). Every command is implemented.
 
 ## Remaining work
 
@@ -82,7 +82,7 @@ Done before step 6, in its own commit: `huggingface-hub` added to the dependenci
 - `run` calls process then review (monkeypatch `open_review`).
 Use `typer.testing.CliRunner` for CLI tests.
 
-### Step 7: end-to-end and CLI tests
+### Step 7 (done, kept for reference): end-to-end and CLI tests
 
 - Extend `tests/test_cli.py` (it already has the help-text tests) with `CliRunner`: every command's happy path and its main error message (unknown folder, unprocessed folder, bad option values, `--version`, `config show/set`, `model list`).
 - One full scenario with the fake embedder: process → save decisions → apply → add photos → process (incremental) → review folder list text → status.

@@ -48,10 +48,13 @@ Still to come: `install.ps1`, `install.sh` and `uv.lock` (step 8).
 
 ## Tests: `tests/`
 
-Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake files and fake embeddings, so they need no model and run in about a second.
+Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake files and fake embeddings, so they need no model; the whole run takes about 20 seconds. One test uses the real base model if it is downloaded, and is skipped otherwise.
 
 ### `conftest.py`
 Shared test setup. Gives every test its own empty data folder (so your real one is never touched) and a small sample photo folder.
+
+### `helpers.py`
+Shared helpers for the newer tests: a fake embedder that reads each fake "photo"'s embedding from the file itself, and a function that writes such a photo. (`test_workflow.py`, `test_review_app.py` and `test_remover.py` still have their own copy of the fake embedder.)
 
 ### `test_cli.py`: the command line
 | Test | Why it matters |
@@ -59,6 +62,22 @@ Shared test setup. Gives every test its own empty data folder (so your real one 
 | `test_every_argument_and_option_is_explained` | Every argument and option of every command has a help text, so `--help` never leaves an option unexplained. |
 | `test_help_is_complete_and_readable` | Every option appears in its command's `--help`, on/off options don't show a misleading `<bool>`, and the command list isn't cut off in an 80-column terminal. |
 | `test_config_set_lists_every_setting` | `config set --help` lists every setting with its values, so users can find what to type without reading the docs. |
+| `test_version_and_no_arguments` | `--version` shows the installed version, and `dinodedupe` alone shows the help instead of an error. |
+| `test_process_prints_summary_and_next_step` | `process` reports what it found and grouped, and tells the user the next command to run. |
+| `test_folder_errors` | A missing folder, a folder never processed, or no processed folders at all each give a clear one-line message instead of a crash. |
+| `test_review_of_folder_without_groups` | A folder with too few photos to compare says so, and `review` explains it hasn't been grouped. |
+| `test_bad_option_values` | Wrong option values (threshold 1.5 or 0, image size 300, unknown model, ...) are refused with a clear message before anything is processed. Runs 8 cases. |
+| `test_config_show_and_set` | `config set` saves a value that `config show` then shows as saved, `default` restores it, and bad names or values are refused. |
+| `test_saved_setting_is_used_by_process` | A setting saved with `config set` is really used by `process`. |
+| `test_model_list_and_remove` | `model list` shows all three models and which one is the current setting; removing a model that isn't downloaded says so. |
+| `test_review_lists_folders_and_opens_the_chosen_one` | With one processed folder `review` opens it directly; with several it lists them with their pending groups, asks again after a wrong number, and opens the chosen one. This test found a crash in the folder choice, now fixed. |
+| `test_apply_with_several_folders_asks_which` | `apply` without a folder uses the same folder choice as `review`. |
+
+### `test_end_to_end.py`: whole runs
+| Test | Why it matters |
+|---|---|
+| `test_process_review_apply_add_photos_process_again` | The full life of a folder through the real commands: process (photos in sub-folders too) → review → apply → status → new photos → process again. Checks that only new photos are embedded, a new photo rejoins its old group, finished groups stay finished, an old ungrouped photo can join a new group, and the counts are right at every step. |
+| `test_real_model_groups_near_duplicates` | The real DINOv2 base model groups generated near-duplicate pictures (shifted and brightened shots of the same scene) and leaves unrelated pictures alone. The only test that would notice if a new version of a library broke the real model. Skipped if the model isn't downloaded. |
 
 ### `test_config.py`: settings
 | Test | Why it matters |

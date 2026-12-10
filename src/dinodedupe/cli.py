@@ -11,7 +11,6 @@ from enum import Enum
 from pathlib import Path
 from typing import Annotated, Optional
 
-import click
 import typer
 
 from dinodedupe import __version__, config, models, workflow
@@ -166,8 +165,11 @@ def _choose_folder() -> Path:
     typer.echo("Processed folders:")
     for number, (lib, text) in enumerate(choices, start=1):
         typer.echo(f"  {number}. {lib.root}  ({text})")
-    number = typer.prompt("Which folder", type=click.IntRange(1, len(choices)), default=1)
-    return choices[number - 1][0].root
+    while True:
+        number = typer.prompt("Which folder", type=int, default=1)
+        if 1 <= number <= len(choices):
+            return choices[number - 1][0].root
+        typer.echo(f"Please type a number from 1 to {len(choices)}.")
 
 
 @app.command()

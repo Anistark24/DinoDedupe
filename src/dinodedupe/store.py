@@ -279,6 +279,20 @@ class Store:
             "WHERE m.group_id = ? AND i.present = 1 "
             "ORDER BY i.id != g.anchor_id, i.rel_path", (group_id,)).fetchall()
 
+    def groups_with_removals(self) -> list[sqlite3.Row]:
+        """Every group (also hidden ones) with a photo marked Remove that was not deleted yet: id, number."""
+        return self.conn.execute(
+            "SELECT DISTINCT g.id, g.number FROM groups g JOIN group_members m ON m.group_id = g.id "
+            "JOIN decisions d ON d.image_id = m.image_id "
+            "WHERE d.decision = 'Remove' AND d.applied_at IS NULL ORDER BY g.number").fetchall()
+
+    def group_members(self, group_id: int) -> list[sqlite3.Row]:
+        """Every photo of a group, also missing ones: id, rel_path, and applied (1 if apply deleted it)."""
+        return self.conn.execute(
+            "SELECT i.id, i.rel_path, d.applied_at IS NOT NULL AS applied FROM group_members m "
+            "JOIN images i ON i.id = m.image_id LEFT JOIN decisions d ON d.image_id = i.id "
+            "WHERE m.group_id = ? ORDER BY i.rel_path", (group_id,)).fetchall()
+
     # ----------------------------------------------------------------------- decisions
 
     def save_decisions(self, decisions) -> None:

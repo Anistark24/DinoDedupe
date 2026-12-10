@@ -325,11 +325,13 @@ def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: b
 
         photos = plan.photos
         if plan.whole_groups:
-            point("WARNING: in these groups every photo is marked Remove, so no copy of the scene would be kept:")
-            for number, paths in plan.whole_groups:
-                print(f"  Group {number}: {', '.join(paths)}")
+            point("WARNING: no photo would be left in these groups, so no copy of the scene would be kept:")
+            for group in plan.whole_groups:
+                print(f"  Group {group.number}: {', '.join(group.deleting)}")
+                if group.missing:
+                    print(f"    (the other photos of this group are no longer found: {', '.join(group.missing)})")
             if not allow_whole_groups and not confirm("Delete every photo of these groups too?"):
-                in_whole_groups = {path for _, paths in plan.whole_groups for path in paths}
+                in_whole_groups = {path for group in plan.whole_groups for path in group.deleting}
                 photos = [photo for photo in photos if photo["rel_path"] not in in_whole_groups]
                 point(f'The photos of these groups are kept. To keep one photo of each: dinodedupe review "{lib.root}"\n'
                       "To delete whole groups without this question: dinodedupe apply --allow-whole-groups")

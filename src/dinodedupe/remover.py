@@ -16,11 +16,19 @@ from dinodedupe.store import Store
 class RemovalPlan:
     photos: list = field(default_factory=list)                    # rows that passed the checks
     skipped: list[tuple[str, str]] = field(default_factory=list)  # (relative path, reason)
-    whole_groups: list[tuple[int, list[str]]] = field(default_factory=list)  # (group number, paths)
+    whole_groups: list["WholeGroup"] = field(default_factory=list)  # groups no photo of which would be left
 
     @property
     def total_bytes(self) -> int:
         return sum(photo["size"] for photo in self.photos)
+
+
+@dataclass
+class WholeGroup:
+    """A group in which no photo would be left after apply."""
+    number: int
+    deleting: list[str]    # its photos that would be deleted
+    missing: list[str]     # its other photos (kept or undecided), which are no longer on disk
 
 
 @dataclass
@@ -32,7 +40,7 @@ class RemovalResult:
 
 def plan_removal(store: Store, root: Path) -> RemovalPlan:
     """Which photos marked Remove can be deleted, which are skipped and why, and the
-    groups in which every photo would be deleted (so no copy of that scene is kept)."""
+    groups in which no photo would be left (so no copy of that scene is kept)."""
     plan = RemovalPlan()
     for photo in store.removal_candidates():
         reason = _problem(root, photo)
@@ -41,11 +49,17 @@ def plan_removal(store: Store, root: Path) -> RemovalPlan:
         else:
             plan.photos.append(photo)
 
-    ids = {photo["id"] for photo in plan.photos}
-    for row in store.group_overview():
-        members = store.group_photos(row["id"])
-        if all(photo["id"] in ids for photo in members):
-            plan.whole_groups.append((row["number"], [photo["rel_path"] for photo in members]))
+    # A group is safe if at least one photo that is not deleted still exists on disk. The disk
+    # is checked, not the database, so a kept photo deleted by hand since the last scan counts.
+    deleting = {photo["id"] for photo in plan.photos}
+    for group in store.groups_with_removals():
+        members = store.group_members(group["id"])
+        staying = [m for m in members if m["id"] not in deleting]
+        if not any((root / m["rel_path"]).is_file() for m in staying):
+            plan.whole_groups.append(WholeGroup(
+                number=group["number"],
+                deleting=[m["rel_path"] for m in members if m["id"] in deleting],
+                missing=[m["rel_path"] for m in staying if not m["applied"]]))   # not counting earlier deletions
     return plan
 
 

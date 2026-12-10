@@ -260,3 +260,41 @@ def test_run_stops_when_choices_are_not_dropped(folder, monkeypatch):
     assert opened == []
     with store_of(folder) as store:
         assert store.counts()["choices"] == 2
+
+
+# --------------------------------------------------------------------------- the last copy of a scene
+
+def test_kept_photo_deleted_by_hand_protects_the_last_copy(folder, trash):
+    mark(folder, a1_jpg="Keep", a2_jpg="Remove")
+    (folder / "a1.jpg").unlink()                   # the kept photo is deleted by hand, not processed again
+    code, out = run("apply", folder, input="y\nn\n")
+    assert "Group 1: a2.jpg" in out and "no longer found: a1.jpg" in out
+    assert trash == [] and (folder / "a2.jpg").exists()
+    code, out = run("apply", folder, input="y\ny\n")   # the user can still delete it on purpose
+    assert trash == ["a2.jpg"]
+
+
+def test_last_copy_is_protected_after_process_too(folder, trash):
+    mark(folder, a1_jpg="Keep", a2_jpg="Remove")
+    (folder / "a1.jpg").unlink()
+    workflow.process_folder(folder, Settings())    # group 1 now has one photo, so review hides it
+    code, out = run("apply", folder, input="y\nn\n")
+    assert "Group 1: a2.jpg" in out and trash == []
+
+
+def test_larger_group_with_its_kept_photo_gone(folder, trash):
+    write_photo(folder, "b3.jpg", [0.1, 0.98, 0])
+    workflow.process_folder(folder, Settings())    # group 2: b1, b2, b3
+    mark(folder, b1_jpg="Keep", b2_jpg="Remove", b3_jpg="Remove")
+    (folder / "b1.jpg").unlink()
+    code, out = run("apply", folder, input="y\nn\n")
+    assert "Group 2: b2.jpg, b3.jpg" in out and "no longer found: b1.jpg" in out and trash == []
+
+
+def test_photo_deleted_earlier_by_apply_is_not_reported_as_missing(folder, trash):
+    mark(folder, a1_jpg="Keep", a2_jpg="Remove")
+    run("apply", folder, input="y\n")              # a2.jpg goes to the Recycle Bin
+    mark(folder, a1_jpg="Remove")                  # later the last photo is marked Remove too
+    code, out = run("apply", folder, input="y\nn\n")
+    assert "Group 1: a1.jpg" in out and "no longer found" not in out
+    assert trash == ["a2.jpg"] and (folder / "a1.jpg").exists()

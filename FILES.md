@@ -28,13 +28,13 @@ What each file does and why the tool needs it. Updated with each build step.
 | `config.py` | Settings (model, threshold, image size, ...): built-in defaults, values saved with `config set`, and CLI options, checked for valid values. Also decides where DinoDedupe keeps its data (`%LOCALAPPDATA%\DinoDedupe`). |
 | `library.py` | The registry of processed photo folders. Maps each folder to its own database file, and supports `relink` after a folder is moved. Never writes into the photo folder. |
 | `scanner.py` | Finds the photos in a folder and its sub-folders, with their size and modification time, so new and changed photos can be detected. |
-| `store.py` | The SQLite database of one photo folder: photos, embeddings, groups and their anchors, Keep/Remove decisions. All the state that lets you stop and continue later. |
+| `store.py` | The SQLite database of one photo folder: photos, embeddings, groups and their anchors (with every member, also missing ones, for `apply`'s last-copy check), Keep/Remove decisions. All the state that lets you stop and continue later. |
 | `output.py` | Prints messages with the spacing rule: one empty line between points (`point()`), two between topics (`topic()` starts one), and `space()` for the empty lines before a progress bar. Every message of the program goes through it. |
 | `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
 | `embedder.py` | Turns photos into embeddings: reads and resizes photos in background threads (squash or crop), runs DINOv2 in batches, and saves results every 64 photos so an interrupted run keeps its work. Also picks the device (GPU or CPU). |
 | `grouping.py` | The grouping maths on plain arrays: v2's greedy anchor grouping, and matching new photos to existing group anchors. No database code. |
 | `workflow.py` | What each command does, step by step: `process` (scan, embed what is missing, full or incremental grouping, summary), `regroup`, `review`, `run`, `status`, `apply` (summary and its questions), the shared yes/no question (`confirm`: only y or n, asked again otherwise), `reset` and `relink`. Keeps `cli.py` thin. |
-| `remover.py` | The deleting part of `apply`: checks every photo marked Remove (still there, unchanged since review, inside the photo folder), finds groups in which every photo would be deleted, and deletes to the Recycle Bin or permanently, recording each deletion straight away. |
+| `remover.py` | The deleting part of `apply`: checks every photo marked Remove (still there, unchanged since review, inside the photo folder), finds groups in which no photo would be left (checking on disk that a kept photo still exists), and deletes to the Recycle Bin or permanently, recording each deletion straight away. |
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
 | `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
 
@@ -221,4 +221,8 @@ These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same
 | `test_relink_after_moving_folder` | After moving a folder, `status` suggests `relink`, and after `relink` the stored choices are found again at the new place. |
 | `test_relink_unknown_folder` | `relink` of a folder that was never processed gives a clear message. |
 | `test_run_processes_then_reviews` | `run` processes the folder and opens the review page only when there are groups to review. |
+| `test_kept_photo_deleted_by_hand_protects_the_last_copy` | If the photo kept in a group was deleted by hand, deleting the others would lose the scene: `apply` warns, names the missing photo and asks first; the user can still go ahead. |
+| `test_last_copy_is_protected_after_process_too` | The same after `process`, when the group has one photo left and review hides it. |
+| `test_larger_group_with_its_kept_photo_gone` | The check works for groups of any size, not only pairs. |
+| `test_photo_deleted_earlier_by_apply_is_not_reported_as_missing` | A photo `apply` already deleted is not reported as "no longer found", so the warning only names photos the user didn't expect to be gone. |
 | `test_run_stops_when_choices_are_not_dropped` | If the user answers NO to dropping the review choices, `run` stops and doesn't open the review page. |

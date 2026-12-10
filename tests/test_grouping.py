@@ -4,7 +4,7 @@ from dinodedupe.grouping import best_anchor, greedy_groups, normalise
 
 
 def v2_group_images(embeddings, threshold):
-    """The grouping loop from v2's detector.ipynb (without max_group_size), as a reference."""
+    """The grouping loop from v2's detector.ipynb (tag v2.0 on GitHub; without max_group_size), as a reference."""
     emb = np.array(embeddings, dtype=np.float32)
     norms = np.linalg.norm(emb, axis=1, keepdims=True)
     norms[norms == 0] = 1.0

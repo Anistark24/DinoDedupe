@@ -12,7 +12,7 @@ What each file does and why the tool needs it. Updated with each build step.
 | `uv.lock` | The exact version of every package DinoDedupe uses, directly or indirectly, for Windows, macOS and Linux. The installers install exactly these versions, so every install is the same as the tested one. Updated only on purpose: `uv lock --upgrade`, run the tests, commit. |
 | `install.ps1` | Windows installer: installs uv if needed, asks GPU or CPU version of PyTorch when an NVIDIA card is found (`-Gpu` / `-Cpu` skip the question), installs DinoDedupe with the versions from `uv.lock`, puts `dinodedupe` on the PATH and checks that it runs. Its closing messages use the program's spacing (one empty line between points, two between topics). Run with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
 | `install.sh` | The same for macOS and Linux (`--gpu` / `--cpu`). On macOS the standard PyTorch is installed, which uses the Apple GPU. Same spacing in its closing messages. Written to work with the old bash 3.2 of macOS; not tested on a Mac or Linux yet. |
-| `v3_architecture.md` | The agreed design of v3: commands, state, grouping, defaults, installers. The reference for the build. |
+| `v3_architecture.md` | The agreed design of v3: commands, state, grouping, defaults, installers. The reference for the build, kept in step with the code. |
 | `FILES.md` | This file: a short guide to every file and test. |
 | `remaining_work.md` | What is done, the working rules, and a detailed description of the remaining build steps, so a new session can resume the work. |
 | `.gitignore` | Keeps the virtual environment, caches, editor settings and `CLAUDE.md` out of git. |
@@ -25,11 +25,11 @@ What each file does and why the tool needs it. Updated with each build step.
 | File | What it does |
 |---|---|
 | `__init__.py` | Marks the folder as a Python package and provides `__version__`. |
-| `__main__.py` | Lets `python -m dinodedupe` work like the `dinodedupe` command. |
+| `__main__.py` | Lets `python -m dinodedupe` work like the `dinodedupe` command (both start at `cli.start()`). |
 | `cli.py` | The command line: defines every `dinodedupe` command and its options, with the help text shown by `--help` (possible values and defaults of every option, with a blank line between options and two around headings for readability), then calls the other modules. The command starts at `start()`, which runs the commands with an empty line before and after the output, so it isn't squeezed against the terminal's command lines. Contains no processing logic itself. |
 | `config.py` | Settings (model, threshold, image size, ...): built-in defaults, values saved with `config set`, and CLI options, checked for valid values. Also decides where DinoDedupe keeps its data (`%LOCALAPPDATA%\DinoDedupe`). |
 | `library.py` | The registry of processed photo folders. Maps each folder to its own database file, and supports `relink` after a folder is moved. Never writes into the photo folder. |
-| `scanner.py` | Finds the photos in a folder and its sub-folders, with their size and modification time, so new and changed photos can be detected. |
+| `scanner.py` | Finds the photos in a folder and its sub-folders (by file type, case-insensitive; links and junctions to other folders are not followed, so a link can't make the scan run forever), with their size and modification time, so the store can tell new, changed and missing photos apart. |
 | `store.py` | The SQLite database of one photo folder: photos, embeddings, groups and their anchors (with every member, also missing ones, for `apply`'s last-copy check), Keep/Remove decisions. All the state that lets you stop and continue later. |
 | `output.py` | Prints messages with the spacing rule: one empty line between points (`point()`), two between topics (`topic()` starts one), and `space()` for the empty lines before a progress bar. Every message of the program goes through it. |
 | `models.py` | The small, base and large DINOv2 models: downloads only the two files needed into `<data dir>\models\<name>`, checks which are downloaded, and removes them. Used by `dinodedupe model ...` and by the embedder on first use. |
@@ -37,22 +37,16 @@ What each file does and why the tool needs it. Updated with each build step.
 | `grouping.py` | The grouping maths on plain arrays: v2's greedy anchor grouping, and matching new photos to existing group anchors. No database code. |
 | `workflow.py` | What each command does, step by step: `process` (scan, embed what is missing, full or incremental grouping, summary), `regroup`, `review`, `run`, `status`, `apply` (summary and its questions), the shared yes/no question (`confirm`: only y or n, asked again otherwise), `reset` and `relink`. Keeps `cli.py` thin. |
 | `remover.py` | The deleting part of `apply`: checks every photo marked Remove (still there, unchanged since review, inside the photo folder), finds groups in which no photo would be left (checking on disk that a kept photo still exists), and deletes to the Recycle Bin or permanently, recording each deletion straight away. |
-| `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
+| `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU; subclasses in `config.py`, `library.py`, `embedder.py` and `workflow.py`). The CLI shows these as one line instead of a traceback. |
 | `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
 
-## v2 files (kept for reference, removed at the end)
+## v2 files
 
-| File | What it did |
-|---|---|
-| `detector.ipynb` | Embedded photos, grouped them and copied groups into `group_N` folders. |
-| `reviewer.py` | Streamlit page to choose Keep or Remove per group. |
-| `remover.py` | Deleted the photos marked Remove and the copies. |
-| `requirements.txt` | Full `pip freeze` of the v2 environment. Replaced by `pyproject.toml`. |
-| `README.md` | v2 documentation. Rewritten at the end. |
+The v2 files (`detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt`) were removed from the `v3` branch. They stay available on GitHub on `main` and under the tag `v2.0`. `README.md` still describes v2 until it is rewritten in step 9.
 
 ## Tests: `tests/`
 
-Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake files and fake embeddings, so they need no model; the whole run takes about 20 seconds. One test uses the real base model if it is downloaded, and is skipped otherwise.
+Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake files and fake embeddings, so they need no model; the whole run (129 tests) takes about 25 seconds. One test uses the real base model if it is downloaded, and is skipped otherwise.
 
 ### `conftest.py`
 Shared test setup. Gives every test its own empty data folder (so your real one is never touched) and a small sample photo folder, and resets the output spacing so every test's output starts like a new run of the program.
@@ -159,7 +153,7 @@ These use a tiny DINOv2 with random weights, built on the spot, so no download i
 | `test_normalise_handles_zero_vector` | Vectors are scaled to length 1 correctly, and an all-zero vector doesn't cause a division by zero. |
 | `test_best_anchor` | A new photo is matched to the most similar group anchor, or to none if all are below the threshold. |
 
-### `test_workflow.py`: process, regroup and status end to end
+### `test_workflow.py`: process, regroup, status and the rebuild question
 These use a fake embedder: each test "photo" is a small text file holding its own embedding, so the test decides which photos are similar.
 
 | Test | Why it matters |
@@ -167,7 +161,7 @@ These use a fake embedder: each test "photo" is a small text file holding its ow
 | `test_first_process_groups_similar_photos` | The first `process` groups similar photos and leaves the others out. |
 | `test_new_photos_join_existing_groups_or_form_new_ones` | Incremental grouping: a new photo joins the group whose anchor it matches, another forms a new group with an old ungrouped photo, and group numbers stay the same. |
 | `test_new_threshold_after_review_asks_and_yes_drops_choices` | After review, a new threshold asks first; yes drops every choice and rebuilds the groups. |
-| `test_no_leaves_everything_unchanged` | Answering NO does nothing at all: not even new photos are scanned, and groups, choices and threshold stay as they were. |
+| `test_no_leaves_everything_unchanged` | Answering no does nothing at all: not even new photos are scanned, and groups, choices and threshold stay as they were. |
 | `test_regroup_answered_no_changes_nothing` | Answering no to `regroup` with a new threshold keeps the groups and choices. |
 | `test_regroup_with_new_threshold_asks_too` | `regroup` with a new threshold asks the same question. |
 | `test_new_model_after_review_asks` | A new model (or image settings) after review asks too, because all groups are rebuilt. |
@@ -227,4 +221,4 @@ These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same
 | `test_last_copy_is_protected_after_process_too` | The same after `process`, when the group has one photo left and review hides it. |
 | `test_larger_group_with_its_kept_photo_gone` | The check works for groups of any size, not only pairs. |
 | `test_photo_deleted_earlier_by_apply_is_not_reported_as_missing` | A photo `apply` already deleted is not reported as "no longer found", so the warning only names photos the user didn't expect to be gone. |
-| `test_run_stops_when_choices_are_not_dropped` | If the user answers NO to dropping the review choices, `run` stops and doesn't open the review page. |
+| `test_run_stops_when_choices_are_not_dropped` | If the user answers no to dropping the review choices, `run` stops and doesn't open the review page. |

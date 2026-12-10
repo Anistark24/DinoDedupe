@@ -63,8 +63,18 @@ def unshowable() -> dict[int, list[str]]:
 
 def stuck_message(number: int, paths: list[str], root: Path) -> str:
     s = "s" if len(paths) > 1 else ""
-    return (f"Group {number} is still pending: {len(paths)} photo{s} could not be shown "
-            f"({', '.join(paths)}). Fix or delete the file{s}, then run: dinodedupe process \"{root}\"")
+    files = "\n".join(f"- {path}" for path in paths)
+    return (f"**Group {number} is still pending:** {len(paths)} photo{s} could not be shown:\n\n{files}\n\n"
+            f"Fix or delete the file{s}, then run:  \n`dinodedupe process \"{root}\"`")
+
+
+def all_reviewed_message(to_remove: int, root: Path) -> str:
+    if to_remove:
+        next_step = f'To delete the photos marked Remove, run:  \n`dinodedupe apply "{root}"`'
+    else:
+        next_step = "No photo is marked Remove, so there is nothing to delete."
+    return (f"**All groups are reviewed.**\n\n{next_step}\n\n"
+            "You can still open any group from **Go to group** in the sidebar and change your choices.")
 
 
 def submit(lib: library.Library, group_id: int, photo_ids: list[int], then_exit: bool) -> None:
@@ -85,12 +95,15 @@ def skip(lib: library.Library, group_id: int) -> None:
 
 
 def go_to_next(overview, group_id: int) -> None:
+    """Show the next group to review; if there is none, show the summary (group None)."""
     following = next_pending(overview, group_id, skip=unshowable())
+    current_pending = any(row["id"] == group_id and row["decided"] < row["present"] for row in overview)
     if following is not None:
         st.session_state["group"] = following
-    elif not any(row["id"] in unshowable() for row in overview if row["decided"] < row["present"]):
-        st.session_state["note"] = "No other group is waiting for review."
-    # otherwise only groups with a photo that can't be shown are left: main() explains those
+    elif current_pending and group_id not in unshowable():
+        st.session_state["note"] = "No other group is waiting for review."   # the last pending group was skipped
+    else:
+        st.session_state["group"] = None
 
 
 def main() -> None:
@@ -115,11 +128,13 @@ def main() -> None:
         numbers = {row["id"]: row["number"] for row in overview}
         done = {row["id"] for row in overview if row["decided"] == row["present"]}
 
-        if st.session_state.get("group") not in numbers:
+        # "group" is the group shown, or None for the summary shown when nothing is left to review
+        if "group" not in st.session_state or (st.session_state["group"] is not None
+                                               and st.session_state["group"] not in numbers):
             st.session_state["group"] = (next_pending(overview, None, skip=unshowable())
-                                         or next_pending(overview, None) or overview[0]["id"])
+                                         or next_pending(overview, None))
         group_id = st.session_state["group"]
-        photos = store.group_photos(group_id)
+        photos = store.group_photos(group_id) if group_id is not None else []
 
     # --- load the previews before drawing the sidebar, so it already shows ⚠️ for this group
     previews, failed = [], []
@@ -133,7 +148,7 @@ def main() -> None:
         previews.append((photo, data, width, height))
     if failed:
         unshowable()[group_id] = failed
-    else:
+    elif group_id is not None:
         unshowable().pop(group_id, None)
     stuck = {g: paths for g, paths in unshowable().items() if g in numbers and g not in done}
 
@@ -143,7 +158,8 @@ def main() -> None:
         return f"{mark} Group {numbers[g]}"
 
     per_row = st.sidebar.slider("Photos per row", 1, 6, 3)
-    st.sidebar.selectbox("Go to group", list(numbers), key="group", format_func=label)
+    st.sidebar.selectbox("Go to group", list(numbers), key="group", format_func=label,
+                         placeholder="Choose a group to view")
     st.sidebar.caption(f"Folder: {lib.root}")
     if stuck:
         st.sidebar.caption("⚠️ = a photo in the group can't be shown, so the group can't be finished.")
@@ -153,12 +169,12 @@ def main() -> None:
     st.write(f"**{len(done)} of {len(overview)} groups reviewed** · {to_remove} photo(s) marked for removal")
     if st.session_state.get("note"):
         st.info(st.session_state.pop("note"))
-    if len(done) == len(overview):
-        st.success(f'All groups are reviewed. To delete the photos marked Remove, run: dinodedupe apply "{lib.root}"  '
-                   "(you can still reopen any group from the sidebar and change your choices).")
-    elif len(done) + len(stuck) == len(overview):
+    if group_id is None:                             # nothing left to review: only the messages
+        if len(done) == len(overview):
+            st.success(all_reviewed_message(to_remove, lib.root))
         for g, paths in stuck.items():
             st.warning(stuck_message(numbers[g], paths, lib.root))
+        st.stop()
 
     # --- the group
     state = "✅ reviewed" if group_id in done else "⏳ not reviewed yet"

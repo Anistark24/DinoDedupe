@@ -98,12 +98,44 @@ def test_progress_is_kept_after_closing(lib):
 
 def test_all_reviewed_shows_apply_hint(lib):
     at = start()
+    at.radio[1].set_value("Remove")
     at.button(key="submit_next").click()
     at.run()
     at.button(key="submit_next").click()
     at.run()
     assert "All groups are reviewed" in at.success[0].value
     assert "dinodedupe apply" in at.success[0].value
+    assert not at.subheader and not at.radio             # only the messages, no group
+    assert at.selectbox[0].value is None                 # the sidebar can still open any group
+    at.selectbox[0].set_value(_overview(lib)[0]["id"]).run()
+    assert at.subheader[0].value.startswith("Group 1")
+
+
+def test_all_reviewed_without_removals_says_nothing_to_delete(lib):
+    at = start()
+    for _ in range(2):
+        at.button(key="submit_next").click()
+        at.run()
+    assert "nothing to delete" in at.success[0].value and "dinodedupe apply" not in at.success[0].value
+
+
+def test_reopened_page_shows_summary_when_all_reviewed(lib):
+    at = start()
+    for _ in range(2):
+        at.button(key="submit_next").click()
+        at.run()
+    at = start()
+    assert "All groups are reviewed" in at.success[0].value and not at.subheader
+
+
+def test_skipping_the_last_pending_group_stays_on_it(lib):
+    at = start()
+    at.button(key="submit_next").click()           # group 1 done
+    at.run()
+    at.button(key="skip").click()                  # group 2 is the only one left
+    at.run()
+    assert "No other group is waiting for review" in at.info[0].value
+    assert at.subheader[0].value.startswith("Group 2")
 
 
 def test_photo_that_cannot_be_shown_is_explained_at_the_end(lib):
@@ -117,8 +149,10 @@ def test_photo_that_cannot_be_shown_is_explained_at_the_end(lib):
     at.button(key="submit_next").click()           # the last group that can be finished
     at.run()
     assert not at.success and not at.info          # neither "all reviewed" nor "no other group"
-    assert ("Group 1 is still pending: 1 photo could not be shown (a2.jpg). "
-            "Fix or delete the file, then run: dinodedupe process") in at.warning[0].value
+    assert not at.subheader                         # only the messages, no group
+    message = at.warning[0].value
+    assert "Group 1 is still pending:** 1 photo could not be shown:\n\n- a2.jpg" in message
+    assert "Fix or delete the file, then run:  \n`dinodedupe process" in message
 
 
 def test_heic_photos_are_shown(tmp_path, monkeypatch):

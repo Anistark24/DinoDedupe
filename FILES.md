@@ -190,8 +190,11 @@ These run the real page with Streamlit's test tool, without a browser, on small 
 | `test_skip_saves_nothing` | Skipping leaves the group for later without saving half-made choices. |
 | `test_progress_is_kept_after_closing` | After closing and reopening, the page continues with the first unfinished group, and a reviewed group shows its saved choices. |
 | `test_heic_photos_are_shown` | The review page shows iPhone (HEIC) photos with their resolution. It switches HEIC support off first, so it checks that the page enables it itself, as it must when it runs on its own. |
-| `test_all_reviewed_shows_apply_hint` | When every group is done, the page says so and shows the `apply` command to run next. |
-| `test_photo_that_cannot_be_shown_is_explained_at_the_end` | A group with a broken photo is marked ⚠️ and skipped, and at the end the page says which photo blocks it and what to do, so the user isn't left wondering why a group stays pending. |
+| `test_all_reviewed_shows_apply_hint` | When every group is done, the page shows only the messages (no group) with the `apply` command to run next, and any group can still be opened from the sidebar. |
+| `test_all_reviewed_without_removals_says_nothing_to_delete` | If nothing is marked Remove, the final message says there is nothing to delete instead of suggesting `apply`. |
+| `test_reopened_page_shows_summary_when_all_reviewed` | Opening the page again for a fully reviewed folder shows the summary, not the first group. |
+| `test_skipping_the_last_pending_group_stays_on_it` | Skipping the only pending group keeps it on screen with "No other group is waiting for review", instead of the summary. |
+| `test_photo_that_cannot_be_shown_is_explained_at_the_end` | A group with a broken photo is marked ⚠️ and skipped, and at the end the page shows only the messages, saying which photo blocks it and what to do, so the user isn't left wondering why a group stays pending. |
 
 ### `test_remover.py`: apply, reset, relink and run
 These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same fake embedder as `test_workflow.py`. The Recycle Bin is replaced by a stand-in that records which files were sent to it and moves them to a test trash folder, so a test can also restore them.

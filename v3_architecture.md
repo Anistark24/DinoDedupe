@@ -90,7 +90,9 @@ Decisions are written to the database when a complete group is submitted, as in 
 
 Choices made in a group that was never submitted are discarded, again as in v2.
 
-**Photos that can't be shown.** If a photo in a group was deleted or broke after the last `process`, the page shows a warning for it, and it gets no decision when the group is submitted, so the group stays pending. The sidebar marks such a group ⚠️ instead of ⏳, and moving to the next group skips it. When only such groups are left, the page shows, for each one: "Group N is still pending: 1 photo could not be shown (<path>). Fix or delete the file, then run: dinodedupe process <folder>". The next `process` marks a deleted photo missing, or re-embeds a fixed one, so the group can be finished.
+**When nothing is left to review**, the page shows no group, only the progress and the messages, each on its own lines: "All groups are reviewed.", then the `apply` command to run (or "nothing to delete" if no photo is marked Remove), then that any group can still be opened from **Go to group**. The dropdown then shows "Choose a group to view". Skipping the last pending group stays on it, with the note "No other group is waiting for review."
+
+**Photos that can't be shown.** If a photo in a group was deleted or broke after the last `process`, the page shows a warning for it, and it gets no decision when the group is submitted, so the group stays pending. The sidebar marks such a group ⚠️ instead of ⏳, and moving to the next group skips it. When only such groups are left, the page shows only the messages, for each such group: "Group N is still pending: 1 photo could not be shown:", the path(s), and "Fix or delete the file, then run: dinodedupe process <folder>", each on its own line. The next `process` marks a deleted photo missing, or re-embeds a fixed one, so the group can be finished.
 
 The review page only listens on this computer (`localhost`), so other devices on the network can't open it and see the photos. Each photo shows its path, resolution and file size, to help pick the best one.
 

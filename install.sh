@@ -141,3 +141,4 @@ echo "Help on every command: dinodedupe --help"
 echo
 [ "$(uname -s)" = "Darwin" ] || echo "Switch between the GPU and CPU version: run this installer again with --gpu or --cpu."
 echo "Uninstall: uv tool uninstall dinodedupe, then delete \"$data_dir\""
+echo

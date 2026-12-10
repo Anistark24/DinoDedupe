@@ -21,7 +21,7 @@ from typer._click import Context, HelpFormatter
 
 
 class SpacedHelpFormatter(HelpFormatter):
-    """Help layout with a blank line between options, two around headings and one at the end."""
+    """Help layout with a blank line between options and two blank lines around headings."""
 
     def write_heading(self, heading: str) -> None:
         self.write("\n")              # one more than Click's own blank line before a heading
@@ -38,11 +38,6 @@ class SpacedHelpFormatter(HelpFormatter):
             if second:
                 first = first.ljust(width)
             super().write_dl([(first, second)], col_max, col_spacing)
-
-    def getvalue(self) -> str:
-        # Click strips trailing newlines from the help, so a line with one space
-        # is what leaves an empty line between the help and the next prompt.
-        return super().getvalue().rstrip("\n") + "\n "
 
 
 Context.formatter_class = SpacedHelpFormatter   # every help page of this program uses it
@@ -142,6 +137,15 @@ def main(
                                           help="Show the version and exit.")] = False,
 ) -> None:
     """Find near-duplicate photos with DINOv2 and choose which ones to keep."""
+
+
+def start() -> None:
+    """Start the program (the `dinodedupe` command): runs `app`, then prints an empty line,
+    so the output is not squeezed against the terminal's next prompt."""
+    try:
+        app()
+    finally:
+        typer.echo("")
 
 
 # --------------------------------------------------------------------------- commands

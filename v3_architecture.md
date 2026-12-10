@@ -24,7 +24,7 @@ Keep everything v2 does (DINOv2 embeddings, resumable incremental embedding, gre
 ```
 DinoDedupe/
 ├── dinodedupe_env/           # dev environment (python -m venv), not committed
-├── pyproject.toml            # direct dependencies + entry point: dinodedupe = dinodedupe.cli:app
+├── pyproject.toml            # direct dependencies + entry point: dinodedupe = dinodedupe.cli:start
 ├── uv.lock                   # exact, cross-platform pinned versions of every package; the installer installs exactly these
 ├── install.ps1               # Windows installer
 ├── install.sh                # macOS / Linux installer (written carefully, untested)
@@ -122,7 +122,7 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 
 `<folder>` is always the **photo folder**, the same path for every command.
 
-Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands), and an empty line at the end, for readability.
+Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands), for readability. Every command's output, and the installers' output, ends with an empty line, so it isn't squeezed against the terminal's next prompt.
 
 | Command | What it does |
 |---|---|

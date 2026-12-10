@@ -1,6 +1,8 @@
 """Tests of the command line itself: help texts, error messages for wrong input,
 and the commands that need no photos (config, model)."""
 
+import sys
+
 import pytest
 import typer
 from helpers import use_fake_embedder, write_photo
@@ -62,7 +64,6 @@ def test_help_has_space_between_options_and_headings():
     assert "\n\n\nOptions:\n\n\n  -t, --threshold" in text
     assert "[0.0<=x<=1.0]\n\n  --model" in text       # one blank line between options, still aligned
     assert "\n\n  --image-size <int range>       Side length" in text
-    assert text.endswith("Show this message and exit.\n \n")   # an empty line after the help
 
 
 def test_config_set_lists_every_setting():
@@ -72,6 +73,18 @@ def test_config_set_lists_every_setting():
 
 
 # --------------------------------------------------------------------------- basics
+
+def test_output_ends_with_an_empty_line(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["dinodedupe", "--version"])
+    with pytest.raises(SystemExit):
+        cli.start()
+    assert capsys.readouterr().out == f"dinodedupe {__version__}\n\n"
+
+    monkeypatch.setattr(sys, "argv", ["dinodedupe", "process", "no_such_folder_xyz"])
+    with pytest.raises(SystemExit):
+        cli.start()                                       # also after an error
+    assert capsys.readouterr().out == "\n"
+
 
 def test_version_and_no_arguments():
     assert run("--version") == (0, f"dinodedupe {__version__}\n")

@@ -8,8 +8,8 @@ What each file does and why the tool needs it. Updated with each build step.
 |---|---|
 | `pyproject.toml` | Defines the package: name, version, Python 3.12+, dependencies (as version ranges), and the `dinodedupe` command. `pip install -e .` and the installers read it. |
 | `uv.lock` | The exact version of every package DinoDedupe uses, directly or indirectly, for Windows, macOS and Linux. The installers install exactly these versions, so every install is the same as the tested one. Updated only on purpose: `uv lock --upgrade`, run the tests, commit. |
-| `install.ps1` | Windows installer: installs uv if needed, asks GPU or CPU version of PyTorch when an NVIDIA card is found (`-Gpu` / `-Cpu` skip the question), installs DinoDedupe with the versions from `uv.lock`, puts `dinodedupe` on the PATH and checks that it runs. Run with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
-| `install.sh` | The same for macOS and Linux (`--gpu` / `--cpu`). On macOS the standard PyTorch is installed, which uses the Apple GPU. Written to work with the old bash 3.2 of macOS; not tested on a Mac or Linux yet. |
+| `install.ps1` | Windows installer: installs uv if needed, asks GPU or CPU version of PyTorch when an NVIDIA card is found (`-Gpu` / `-Cpu` skip the question), installs DinoDedupe with the versions from `uv.lock`, puts `dinodedupe` on the PATH and checks that it runs. Ends with an empty line, like the program itself. Run with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
+| `install.sh` | The same for macOS and Linux (`--gpu` / `--cpu`). On macOS the standard PyTorch is installed, which uses the Apple GPU. Ends with an empty line too. Written to work with the old bash 3.2 of macOS; not tested on a Mac or Linux yet. |
 | `v3_architecture.md` | The agreed design of v3: commands, state, grouping, defaults, installers. The reference for the build. |
 | `FILES.md` | This file: a short guide to every file and test. |
 | `remaining_work.md` | What is done, the working rules, and a detailed description of the remaining build steps, so a new session can resume the work. |
@@ -24,7 +24,7 @@ What each file does and why the tool needs it. Updated with each build step.
 |---|---|
 | `__init__.py` | Marks the folder as a Python package and provides `__version__`. |
 | `__main__.py` | Lets `python -m dinodedupe` work like the `dinodedupe` command. |
-| `cli.py` | The command line: defines every `dinodedupe` command and its options, with the help text shown by `--help` (possible values and defaults of every option, with a blank line between options and two around headings and one at the end for readability), then calls the other modules. Contains no processing logic itself. |
+| `cli.py` | The command line: defines every `dinodedupe` command and its options, with the help text shown by `--help` (possible values and defaults of every option, with a blank line between options and two around headings for readability), then calls the other modules. The command starts at `start()`, which runs the commands and always ends the output with an empty line, so it isn't squeezed against the next prompt. Contains no processing logic itself. |
 | `config.py` | Settings (model, threshold, image size, ...): built-in defaults, values saved with `config set`, and CLI options, checked for valid values. Also decides where DinoDedupe keeps its data (`%LOCALAPPDATA%\DinoDedupe`). |
 | `library.py` | The registry of processed photo folders. Maps each folder to its own database file, and supports `relink` after a folder is moved. Never writes into the photo folder. |
 | `scanner.py` | Finds the photos in a folder and its sub-folders, with their size and modification time, so new and changed photos can be detected. |
@@ -62,8 +62,9 @@ Shared test helpers: a fake embedder that reads each fake "photo"'s embedding fr
 |---|---|
 | `test_every_argument_and_option_is_explained` | Every argument and option of every command has a help text, so `--help` never leaves an option unexplained. |
 | `test_help_is_complete_and_readable` | Every option appears in its command's `--help`, on/off options don't show a misleading `<bool>`, and the command list isn't cut off in an 80-column terminal. |
-| `test_help_has_space_between_options_and_headings` | `--help` has a blank line between options and two blank lines before and after each heading and an empty line at the end, and the option descriptions stay aligned. This uses Typer's private copy of Click, so the test catches a Typer update that breaks it. |
+| `test_help_has_space_between_options_and_headings` | `--help` has a blank line between options and two blank lines before and after each heading, and the option descriptions stay aligned. This uses Typer's private copy of Click, so the test catches a Typer update that breaks it. |
 | `test_config_set_lists_every_setting` | `config set --help` lists every setting with its values, so users can find what to type without reading the docs. |
+| `test_output_ends_with_an_empty_line` | The real `dinodedupe` start function ends the output with an empty line, also after an error. |
 | `test_version_and_no_arguments` | `--version` shows the installed version, and `dinodedupe` alone shows the help instead of an error. |
 | `test_process_prints_summary_and_next_step` | `process` reports what it found and grouped, and tells the user the next command to run. |
 | `test_folder_errors` | A missing folder, a folder never processed, or no processed folders at all each give a clear one-line message instead of a crash. |

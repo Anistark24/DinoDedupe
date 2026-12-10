@@ -117,7 +117,7 @@ To check during this step:
 3. ~~License~~ **Done:** Apache 2.0 (user's choice), `LICENSE` (official text) and `NOTICE` (Copyright 2026 Aniket Bhatia, DINOv2 credit), `license = "Apache-2.0"` and author in `pyproject.toml`. The README says the project is Apache 2.0 licensed.
 4. Set the version in `pyproject.toml` to `3.0.0`.
 5. Final pass: update `FILES.md` and `v3_architecture.md`, delete this file (`remaining_work.md`) and its rows in `FILES.md`, run all tests, commit.
-6. **Ask the user** before pushing `v3` and merging into `main` (on GitHub via a pull request, or locally then push). Tag the merge `v3.0`.
+6. **User's decision: keep the full commit history** (no squash, no rewriting); `remaining_work.md` is simply deleted in the final commit. **Ask the user** before pushing `v3` and merging into `main` (on GitHub via a pull request, or locally then push). Tag the merge `v3.0`.
 
 ## Useful test photos
 

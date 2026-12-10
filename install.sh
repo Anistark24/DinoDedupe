@@ -118,8 +118,11 @@ case ":$PATH:" in
 esac
 
 # ----------------------------------------------------------------- 5. check the install
-version="$("$tool_bin/dinodedupe" --version | grep -m1 "^dinodedupe ")"
-device_line="$("$tool_bin/dinodedupe" status | grep -m1 "Embedding device" || true)"
+# Save the whole output first: grep -m1 stops reading early, which can make dinodedupe fail.
+version_output="$("$tool_bin/dinodedupe" --version)"
+version="$(echo "$version_output" | grep -m1 "^dinodedupe ")"
+status_output="$("$tool_bin/dinodedupe" status || true)"
+device_line="$(echo "$status_output" | grep -m1 "Embedding device" || true)"
 echo
 echo "Installed: $version"
 echo

@@ -105,8 +105,10 @@ if (($env:Path -split ";") -notcontains $ToolBin) { $env:Path = "$ToolBin;$env:P
 $Exe = Join-Path $ToolBin "dinodedupe.exe"
 
 # ----------------------------------------------------------------- 5. check the install
-$Version = & $Exe --version | Where-Object { $_ -like "dinodedupe *" } | Select-Object -First 1
+# Save the whole output first: piping into Select-Object -First stops dinodedupe early (exit code -1).
+$VersionLines = & $Exe --version
 Assert-Success "Running dinodedupe"
+$Version = $VersionLines | Where-Object { $_ -like "dinodedupe *" } | Select-Object -First 1
 $StatusLines = & $Exe status
 $DeviceLine = $StatusLines | Where-Object { $_ -like "Embedding device*" } | Select-Object -First 1
 Write-Host ""

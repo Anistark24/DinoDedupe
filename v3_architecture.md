@@ -28,7 +28,7 @@ DinoDedupe/
 ├── uv.lock                   # exact, cross-platform pinned versions of every package; the installer installs exactly these
 ├── install.ps1               # Windows installer
 ├── install.sh                # macOS / Linux installer (written carefully, untested)
-├── .gitattributes            # keeps install.sh at LF line endings: it is committed on Windows but run on macOS/Linux
+├── .gitattributes            # LF line endings for every text file on every machine (install.sh needs LF to run on macOS/Linux)
 ├── README.md                 # includes a step-by-step install + usage guide
 ├── FILES.md                  # what every file and test does
 ├── CLAUDE.md                 # instructions for Claude Code, not committed

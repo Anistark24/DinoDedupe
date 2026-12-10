@@ -29,6 +29,7 @@ Read together with `v3_architecture.md` (the agreed design) and `FILES.md` (what
 
 | Fixes before step 6 | Changed or replaced photos lose their old decision; review page marks groups with a photo that can't be shown (⚠️) and explains them at the end; `huggingface-hub` declared. |
 | 6. apply, reset, relink, run | `remover.py` (checks and deletion), the four commands in `workflow.py` / `cli.py`, `reset --yes`, `tests/test_remover.py`. `reset --embeddings` keeps the folder's threshold. `review` now checks the grouping key (cleared by `reset --embeddings`) instead of the threshold. A photo restored after `apply` comes back undecided. `--yes` skips only the first `apply` question; whole groups need `--allow-whole-groups`. |
+| Line endings | `.gitattributes` added early: LF for every text file on every machine, so no more LF/CRLF warnings. |
 | Help texts | Every option's `--help` gives its possible values and default; plain help layout (no misleading `<bool>`), fits 80 columns; `config set --help` lists every setting. `tests/test_cli.py` started (3 help tests). |
 
 85 tests pass. Every command is implemented.
@@ -90,7 +91,7 @@ Use `typer.testing.CliRunner` for CLI tests.
 
 ### Step 8: installers
 
-Files: `install.ps1` (Windows), `install.sh` (macOS/Linux, written carefully but untested), `.gitattributes` (`*.sh text eol=lf`, so bash scripts keep Unix line endings on Windows checkouts).
+Files: `install.ps1` (Windows), `install.sh` (macOS/Linux, written carefully but untested). (`.gitattributes` is already done: `* text=auto eol=lf` plus `*.sh text eol=lf`.)
 
 Both installers:
 1. Install `uv` if missing (`irm https://astral.sh/uv/install.ps1 | iex` / `curl -LsSf https://astral.sh/uv/install.sh | sh`), and make it usable in the same session.

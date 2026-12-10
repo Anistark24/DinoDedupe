@@ -11,6 +11,7 @@ What each file does and why the tool needs it. Updated with each build step.
 | `FILES.md` | This file: a short guide to every file and test. |
 | `remaining_work.md` | What is done, the working rules, and a detailed description of the remaining build steps, so a new session can resume the work. |
 | `.gitignore` | Keeps the virtual environment, caches, editor settings and `CLAUDE.md` out of git. |
+| `.gitattributes` | Makes Git keep every text file with LF line endings on every machine, so files are identical on Windows, macOS and Linux and Git doesn't warn about converting them. `install.sh` needs this: with Windows (CRLF) endings it wouldn't run on macOS or Linux. |
 | `CLAUDE.md` | Personal instructions for Claude Code (code style, workflow). Not uploaded to GitHub. |
 | `dinodedupe_env/` | The development virtual environment. Not uploaded. |
 
@@ -33,7 +34,7 @@ What each file does and why the tool needs it. Updated with each build step.
 | `errors.py` | `UserError`: the base class for problems the user can fix (bad setting, unknown folder, no GPU). The CLI shows these as one line instead of a traceback. |
 | `review_app.py` | The Streamlit review page: one group at a time with a Keep/Remove choice per photo, a sidebar to jump to any group (✅ reviewed, ⏳ pending, ⚠️ a photo can't be shown), and progress. Saves a group's choices to the database only when the whole group is submitted. `dinodedupe review` starts it, reachable only from this computer. |
 
-Still to come: `install.ps1`, `install.sh`, `.gitattributes` and `uv.lock` (step 8).
+Still to come: `install.ps1`, `install.sh` and `uv.lock` (step 8).
 
 ## v2 files (kept for reference, removed at the end)
 

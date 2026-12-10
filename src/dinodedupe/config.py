@@ -27,7 +27,7 @@ class Settings:
     resize_mode: str = "squash"
     device: str = "auto"
     batch_size: int = 4
-    extensions: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp")
+    extensions: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif")
 
     @property
     def embedding_key(self) -> str:

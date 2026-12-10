@@ -308,6 +308,7 @@ dependencies = [
     { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "pillow" },
+    { name = "pillow-heif" },
     { name = "send2trash" },
     { name = "streamlit" },
     { name = "torch" },
@@ -320,16 +321,13 @@ dependencies = [
 dev = [
     { name = "pytest" },
 ]
-heic = [
-    { name = "pillow-heif" },
-]
 
 [package.metadata]
 requires-dist = [
     { name = "huggingface-hub", specifier = ">=1.0" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pillow", specifier = ">=11.0" },
-    { name = "pillow-heif", marker = "extra == 'heic'", specifier = ">=0.18" },
+    { name = "pillow-heif", specifier = ">=0.18" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "send2trash", specifier = ">=1.8" },
     { name = "streamlit", specifier = ">=1.50" },
@@ -338,7 +336,7 @@ requires-dist = [
     { name = "transformers", specifier = ">=5.0" },
     { name = "typer", specifier = ">=0.15" },
 ]
-provides-extras = ["heic", "dev"]
+provides-extras = ["dev"]
 
 [[package]]
 name = "filelock"

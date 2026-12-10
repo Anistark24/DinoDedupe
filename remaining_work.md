@@ -91,14 +91,14 @@ Use `typer.testing.CliRunner` for CLI tests.
 
 ### Step 8: installers
 
-**Progress:** `uv.lock` generated (92 packages; every Windows version equals the dev env, torch 2.15.0). Verified in a temporary tools folder (`UV_TOOL_DIR` / `UV_TOOL_BIN_DIR`): `uv export --frozen --no-hashes --no-dev --no-emit-project` + `uv tool install --constraints ... --torch-backend cpu` installs exactly the locked versions (67 packages + dinodedupe), and `--torch-backend auto` resolves `torch 2.15.0+cu132` on this machine (dry run). `install.ps1` (ASCII, parses) and `install.sh` (bash 3.2 compatible, `bash -n` OK, option handling tested) written. **Still to do:** real `install.ps1 -Cpu` run on this machine (asks first), HEIC decision, then commit.
+**Progress:** `uv.lock` generated (92 packages; every Windows version equals the dev env, torch 2.15.0). Verified in a temporary tools folder (`UV_TOOL_DIR` / `UV_TOOL_BIN_DIR`): `uv export --frozen --no-hashes --no-dev --no-emit-project` + `uv tool install --constraints ... --torch-backend cpu` installs exactly the locked versions (67 packages + dinodedupe), and `--torch-backend auto` resolves `torch 2.15.0+cu132` on this machine (dry run). `install.ps1` (ASCII, parses) and `install.sh` (bash 3.2 compatible, `bash -n` OK, option handling tested) written. HEIC decided: `pillow-heif` is a normal dependency (about 7 MB) and `.heic`/`.heif` are default file types, so no installer option is needed. **Still to do:** real `install.ps1 -Cpu` run on this machine (the user runs it, or asks Claude to).
 
 Files: `install.ps1` (Windows), `install.sh` (macOS/Linux, written carefully but untested). (`.gitattributes` is already done: `* text=auto eol=lf` plus `*.sh text eol=lf`.)
 
 Both installers:
 1. Install `uv` if missing (`irm https://astral.sh/uv/install.ps1 | iex` / `curl -LsSf https://astral.sh/uv/install.sh | sh`), and make it usable in the same session.
 2. Choose the PyTorch build: if `nvidia-smi` works, **ask** "GPU version (about 2.5 GB, much faster) or CPU version (about 200 MB)?"; otherwise CPU. Switches `-Gpu` / `-Cpu` (`--gpu` / `--cpu`) skip the question. On macOS use the default build (it uses the Apple GPU).
-3. `uv tool install --python 3.12 --torch-backend auto|cpu --reinstall <repo folder>` (verified that `uv tool install` accepts `--torch-backend`; uv 0.13). Consider offering the `heic` extra.
+3. `uv tool install --python 3.12 --torch-backend auto|cpu --reinstall <repo folder>` (verified that `uv tool install` accepts `--torch-backend`; uv 0.13). (HEIC is now a normal dependency: nothing to offer.)
 4. Make sure the uv tools folder is on PATH (`uv tool update-shell`), and tell the user to open a new terminal if needed.
 5. Check the install: `dinodedupe --version`, and `dinodedupe status` (shows the device embedding would run on). If the GPU build was chosen but the device is the CPU, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
 6. Print the next steps (`dinodedupe process "<folder>"`), how to switch builds (re-run with `-Gpu`/`-Cpu`), and how to uninstall (`uv tool uninstall dinodedupe`, then delete the data folder).
@@ -111,7 +111,7 @@ To check during this step:
 
 ### Step 9: README, clean-up, merge
 
-1. **Rewrite `README.md`** for end users: what DinoDedupe does; how it works (embed → group → review → apply); install step by step (git clone, run the installer, GPU/CPU choice); quick start (`process`, `review`, `apply`, or `run`); every command with examples; tuning the threshold with `regroup`; where data and models are stored; moving a folder (`relink`); uninstalling; limitations (greedy grouping, formats, HEIC extra); project history (v1: copy/move workflow; v2: Streamlit review with CSV files; v3: one CLI, SQLite, incremental); acknowledgements (DINOv2, Apache 2.0).
+1. **Rewrite `README.md`** for end users: what DinoDedupe does; how it works (embed → group → review → apply); install step by step (git clone, run the installer, GPU/CPU choice); quick start (`process`, `review`, `apply`, or `run`); every command with examples; tuning the threshold with `regroup`; where data and models are stored; moving a folder (`relink`); uninstalling; limitations (greedy grouping, formats: HEIC works out of the box, RAW doesn't); project history (v1: copy/move workflow; v2: Streamlit review with CSV files; v3: one CLI, SQLite, incremental); acknowledgements (DINOv2, Apache 2.0).
 2. **Ask the user** before removing the v2 files: `detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt` (v2 stays available on `main` / tag `v2.0` on GitHub).
 3. Ask whether to add a `LICENSE` file, and which license.
 4. Set the version in `pyproject.toml` to `3.0.0`.

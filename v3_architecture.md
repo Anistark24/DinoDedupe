@@ -160,7 +160,7 @@ After a successful deletion the photo is marked missing and the decision gets `a
 | `device` | `auto` | CUDA, then MPS, then CPU |
 | `batch_size` | `4` | |
 | `delete_mode` | `trash` | `apply --permanent` for permanent deletion |
-| formats | jpg, jpeg, png, bmp, tif, tiff, webp | heic / heif when the optional pillow-heif extra is installed |
+| formats | jpg, jpeg, png, bmp, tif, tiff, webp, heic, heif | HEIC/HEIF (iPhone photos) via pillow-heif, always installed (about 7 MB); RAW files are not supported |
 
 Settings removed from v2: `embedding_dim`, `checkpoint_chunk_size`, `embedding_dtype`, `reset_embeddings`, `clear_previous_output`, `copy_images_to_groups`, `max_group_size`, the CSV filenames, `output_parent_path`, `similarity_detector_files_path`, `copy_log_csv_path`, `progress_csv_path`, `status_csv_path`.
 
@@ -196,7 +196,7 @@ Direct dependencies are declared in `pyproject.toml` with version ranges, and `u
 
 `uv tool install` reads only `pyproject.toml`, not `uv.lock`. So the installer first writes the locked versions to a temporary constraints file (`uv export --frozen --no-hashes --no-dev`), then runs `uv tool install --constraints <file>`, which installs exactly those versions. GPU and CPU installs get the same torch version, only a different build (e.g. `+cpu` or `+cu128`). Versions change only when the lock is updated on purpose (`uv lock --upgrade`, run the tests, commit).
 
-Planned set: torch, transformers, huggingface-hub (used directly to download the models), numpy, pillow, streamlit, send2trash, tqdm, typer, with pillow-heif as an optional extra.
+Planned set: torch, transformers, huggingface-hub (used directly to download the models), numpy, pillow, pillow-heif (HEIC/HEIF photos; a normal dependency because it is small, so iPhone photos work without any setting), streamlit, send2trash, tqdm, typer.
 
 ## Testing
 
@@ -213,4 +213,4 @@ The user runs `git clone`, then the installer, following the step-by-step guide 
 
 ## Open decisions
 
-- **HEIC (iPhone photos) in the installer:** ask during install, a switch (`-Heic` / `--heic`), or only a note in the README.
+None at the moment.

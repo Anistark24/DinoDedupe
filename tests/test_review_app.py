@@ -121,6 +121,26 @@ def test_photo_that_cannot_be_shown_is_explained_at_the_end(lib):
             "Fix or delete the file, then run: dinodedupe process") in at.warning[0].value
 
 
+def test_heic_photos_are_shown(tmp_path, monkeypatch):
+    monkeypatch.setattr(embedder, "Embedder", FakeEmbedder)
+    monkeypatch.setitem(VECTORS, "IMG_0001.heic", [1, 0, 0])
+    monkeypatch.setitem(VECTORS, "IMG_0002.heic", [0.99, 0.1, 0])
+    root = tmp_path / "iPhone"
+    root.mkdir()
+    for name in ["IMG_0001.heic", "IMG_0002.heic"]:
+        Image.new("RGB", (64, 48), "gray").save(root / name)
+    workflow.process_folder(root, Settings(threshold=0.9))
+    monkeypatch.setattr(sys, "argv", [str(APP), library.get(root).id])
+    # The review page runs in its own process, so it must enable HEIC itself: undo the
+    # registration other modules already did in this test process.
+    monkeypatch.setattr(Image, "ID", [name for name in Image.ID if name != "HEIF"])
+    monkeypatch.delitem(Image.OPEN, "HEIF")
+    at = start()
+    assert not at.warning                                    # no "cannot be shown"
+    captions = [c.value for c in at.caption]
+    assert any(c.startswith("IMG_0001.heic · 64×48") for c in captions)
+
+
 def _overview(lib):
     with Store(lib.db_path) as store:
         return store.group_overview()

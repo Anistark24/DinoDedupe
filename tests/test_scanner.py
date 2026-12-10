@@ -27,3 +27,10 @@ def test_finds_photos_recursively_case_insensitive(photo_folder):
 def test_extensions_respected(photo_folder):
     out = scan(photo_folder, (".png",), progress=False)
     assert list(out.files) == ["2024/c.png"]
+
+
+def test_iphone_photos_found_by_default(photo_folder):
+    (photo_folder / "IMG_0001.HEIC").write_bytes(b"h")
+    (photo_folder / "2024" / "IMG_0002.heif").write_bytes(b"h")
+    out = scan(photo_folder, DEFAULTS.extensions, progress=False)
+    assert "IMG_0001.HEIC" in out.files and "2024/IMG_0002.heif" in out.files

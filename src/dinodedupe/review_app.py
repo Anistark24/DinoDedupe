@@ -11,17 +11,14 @@ from pathlib import Path
 
 import streamlit as st
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 
 from dinodedupe import library
 from dinodedupe.store import KEEP, REMOVE, Store
 
 THUMBNAIL_SIDE = 1400   # previews are at most this many pixels on the long side
 
-try:  # optional HEIC/HEIF support: pip install pillow-heif
-    from pillow_heif import register_heif_opener
-    register_heif_opener()
-except ImportError:
-    pass
+register_heif_opener()   # lets Pillow open HEIC/HEIF photos (iPhone)
 
 
 @st.cache_data(show_spinner=False, max_entries=300)

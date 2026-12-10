@@ -37,6 +37,12 @@ def test_load_image_shape_and_normalisation(tmp_path):
     np.testing.assert_allclose(arr[:, 0, 0], (1 - embedder.MEAN) / embedder.STD, atol=0.03)
 
 
+def test_heic_photo_is_read(tmp_path):
+    # iPhone photos are HEIC: they must be read like any other photo, not reported as broken.
+    arr = load_image(_photo(tmp_path / "IMG_0001.heic", "white"), 28, "squash")
+    assert arr.shape == (3, 28, 28)
+    np.testing.assert_allclose(arr[:, 0, 0], (1 - embedder.MEAN) / embedder.STD, atol=0.03)
+
 def test_crop_keeps_centre_squash_keeps_edges(tmp_path):
     img = Image.new("RGB", (300, 100), "black")
     img.paste((255, 255, 255), (100, 0, 200, 100))                # white centre band

@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 from tqdm import tqdm
 from transformers import AutoModel
 from transformers.utils import logging as hf_logging
@@ -26,11 +27,7 @@ from dinodedupe.errors import UserError
 hf_logging.set_verbosity_error()      # hide transformers' info messages
 hf_logging.disable_progress_bar()     # and its "Loading weights" bar
 
-try:  # optional HEIC/HEIF support: pip install pillow-heif
-    from pillow_heif import register_heif_opener
-    register_heif_opener()
-except ImportError:
-    pass
+register_heif_opener()                # lets Pillow open HEIC/HEIF photos (iPhone)
 
 # The colour normalisation DINOv2 was trained with (ImageNet mean and std).
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)

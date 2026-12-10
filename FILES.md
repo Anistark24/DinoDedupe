@@ -107,6 +107,7 @@ Shared test helpers: a fake embedder that reads each fake "photo"'s embedding fr
 | `test_junction_loop_is_not_followed` | A folder link pointing back at its parent can't make the scan run forever (Windows only). |
 | `test_finds_photos_recursively_case_insensitive` | Photos in sub-folders are found, `.JPG` counts as `.jpg`, and non-photos are ignored. |
 | `test_extensions_respected` | Only the file types in the `extensions` setting are picked up. |
+| `test_iphone_photos_found_by_default` | `.HEIC` and `.heif` photos from an iPhone are found without changing any setting. |
 
 ### `test_store.py`: the database
 | Test | Why it matters |
@@ -126,6 +127,7 @@ These use a tiny DINOv2 with random weights, built on the spot, so no download i
 | Test | Why it matters |
 |---|---|
 | `test_load_image_shape_and_normalisation` | Photos become the exact input shape and colour scaling the model expects. |
+| `test_heic_photo_is_read` | iPhone (HEIC) photos are read and embedded like any other photo instead of being reported as broken. |
 | `test_crop_keeps_centre_squash_keeps_edges` | `crop` keeps only the centre and `squash` keeps the whole photo, as the settings promise. |
 | `test_exif_rotation_applied` | Photos taken sideways are turned the right way up before embedding, as the camera intended. |
 | `test_cpu_device` | The CPU can always be used, and `auto` always picks a valid device. |
@@ -171,6 +173,7 @@ These run the real page with Streamlit's test tool, without a browser, on small 
 | `test_submit_saves_group_and_moves_on` | Submitting saves every choice of the group and moves to the next unfinished group. |
 | `test_skip_saves_nothing` | Skipping leaves the group for later without saving half-made choices. |
 | `test_progress_is_kept_after_closing` | After closing and reopening, the page continues with the first unfinished group, and a reviewed group shows its saved choices. |
+| `test_heic_photos_are_shown` | The review page shows iPhone (HEIC) photos with their resolution. It switches HEIC support off first, so it checks that the page enables it itself, as it must when it runs on its own. |
 | `test_all_reviewed_shows_apply_hint` | When every group is done, the page says so and shows the `apply` command to run next. |
 | `test_photo_that_cannot_be_shown_is_explained_at_the_end` | A group with a broken photo is marked ⚠️ and skipped, and at the end the page says which photo blocks it and what to do, so the user isn't left wondering why a group stays pending. |
 

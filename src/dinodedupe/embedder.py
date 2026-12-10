@@ -6,7 +6,6 @@ previous batch, so the model is not kept waiting for image decoding.
 
 import math
 import os
-import sys
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -23,6 +22,7 @@ from transformers.utils import logging as hf_logging
 from dinodedupe import models
 from dinodedupe.config import Settings
 from dinodedupe.errors import UserError
+from dinodedupe.output import point
 
 hf_logging.set_verbosity_error()      # hide transformers' info messages
 hf_logging.disable_progress_bar()     # and its "Loading weights" bar
@@ -62,7 +62,7 @@ def pick_device(requested: str) -> torch.device:
     if torch.backends.mps.is_available():
         return torch.device("mps")
     if torch.version.cuda is not None:   # GPU build installed, but the GPU can't be used
-        print(f"WARNING: {_no_cuda_reason()} Running on the CPU.", file=sys.stderr)
+        point(f"WARNING: {_no_cuda_reason()} Running on the CPU.", err=True)
     return torch.device("cpu")
 
 

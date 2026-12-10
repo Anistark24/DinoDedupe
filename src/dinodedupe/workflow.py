@@ -9,6 +9,7 @@ from pathlib import Path
 from dinodedupe import grouping, library, remover
 from dinodedupe.config import Settings
 from dinodedupe.errors import UserError
+from dinodedupe.output import point, space, topic
 from dinodedupe.scanner import scan
 from dinodedupe.store import Store
 
@@ -32,45 +33,49 @@ def process_folder(folder: Path, settings: Settings, threshold: float | None = N
     lib, created = library.get_or_create(folder)
     if created:
         for other in library.overlapping(lib.root):
-            print(f"Note: {other.root} is processed separately, so photos in both folders are embedded twice.")
+            point(f"Note: {other.root} is processed separately, so photos in both folders are embedded twice.")
 
     with Store(lib.db_path) as store:
         _scan(store, lib.root, settings)
         key = settings.embedding_key
         old_key = store.get_meta(GROUP_EMBEDDING_KEY)
-        if old_key and old_key != key:
-            print(f"Model or image settings changed ({old_key} -> {key}): all photos are embedded again.")
-
         todo = store.needing_embedding(key)
         present = store.counts()["present"]
-        print(f"{present} photos: {present - len(todo)} already embedded, {len(todo)} to embed.")
+        topic()
+        point(f"{present} photos: {present - len(todo)} already embedded, {len(todo)} to embed.")
+        if old_key and old_key != key:
+            point(f"Model or image settings changed ({old_key} -> {key}): all photos are embedded again.")
         if todo:
             _embed(store, lib.root, settings, todo)
 
         threshold = _threshold(store, threshold, settings)
+        topic()
         if _group(store, key, threshold):
             print_summary(store, threshold)
-            print(f'\nNext: dinodedupe review "{lib.root}"')
+            topic()
+            point(f'Next: dinodedupe review "{lib.root}"')
 
 
 def _scan(store: Store, root: Path, settings: Settings) -> None:
+    space()                                     # for the progress bar
     found = scan(root, settings.extensions)
     for path, error in found.errors:
-        print(f"WARNING: could not read {path}: {error}")
+        point(f"WARNING: could not read {path}: {error}")
     changes = store.sync_scan(found.files)
     parts = [f"{len(changes.new)} new", f"{len(changes.changed)} changed",
              f"{len(changes.missing)} missing", f"{len(changes.returned)} back"]
-    print(f"Found {len(found.files)} photos ({', '.join(parts)}).")
+    point(f"Found {len(found.files)} photos ({', '.join(parts)}).")
 
 
 def _embed(store: Store, root: Path, settings: Settings, todo) -> None:
     from dinodedupe.embedder import Embedder, device_name   # imported here: loading PyTorch takes a few seconds
 
     embedder = Embedder(settings)
-    print(f"Using the {settings.model} model on the {device_name(embedder.device)}.")
+    point(f"Using the {settings.model} model on the {device_name(embedder.device)}.")
+    space()
     result = embedder.embed_photos(root, todo, lambda items: store.save_embeddings(items, settings.embedding_key))
     if result.failed:
-        print(f"WARNING: {len(result.failed)} photo(s) could not be read; they are tried again next time:")
+        point(f"WARNING: {len(result.failed)} photo(s) could not be read; they are tried again next time:")
         for rel, error in result.failed[:10]:
             print(f"  {rel}: {error}")
         if len(result.failed) > 10:
@@ -88,14 +93,14 @@ def _group(store: Store, key: str, threshold: float) -> bool:
     """Full or incremental grouping, whichever applies. False if there are too few photos."""
     emb = store.load_embeddings(key)
     if len(emb) < 2:
-        print("Need at least two embedded photos to look for duplicates.")
+        point("Need at least two embedded photos to look for duplicates.")
         return False
 
     old_threshold = store.get_meta(GROUP_THRESHOLD)
     if old_threshold is None or store.get_meta(GROUP_EMBEDDING_KEY) != key:
         _full_grouping(store, emb, threshold)
     elif float(old_threshold) != threshold:
-        print(f"Threshold changed from {float(old_threshold)} to {threshold}: "
+        point(f"Threshold changed from {float(old_threshold)} to {threshold}: "
               "rebuilding all groups (your decisions are kept).")
         _full_grouping(store, emb, threshold)
     else:
@@ -107,6 +112,7 @@ def _group(store: Store, key: str, threshold: float) -> bool:
 
 
 def _full_grouping(store: Store, emb, threshold: float) -> None:
+    space()
     groups = grouping.greedy_groups(emb.vectors, threshold)
     store.replace_groups([(emb.ids[g[0]], emb.vectors[g[0]], emb.ids[g]) for g in groups])
 
@@ -123,12 +129,13 @@ def _incremental_grouping(store: Store, emb, threshold: float) -> None:
     rest = [row for row, b in zip(free, best) if b < 0]
 
     new_groups = []
+    space()
     for g in grouping.greedy_groups(emb.vectors[rest], threshold):
         rows = [rest[i] for i in g]
         new_groups.append((emb.ids[rows[0]], emb.vectors[rows[0]], emb.ids[rows]))
     store.extend_groups(joins, new_groups)
     if joins or new_groups:
-        print(f"{len(joins)} photo(s) joined existing groups, {len(new_groups)} new group(s).")
+        point(f"{len(joins)} photo(s) joined existing groups, {len(new_groups)} new group(s).")
 
 
 # --------------------------------------------------------------------------- regroup
@@ -143,7 +150,7 @@ def regroup_folder(folder: Path, threshold: float | None, settings: Settings, de
         _scan(store, lib.root, settings)
         waiting = len(store.needing_embedding(key))
         if waiting:
-            print(f"{waiting} photo(s) are not embedded yet and are left out. "
+            point(f"{waiting} photo(s) are not embedded yet and are left out. "
                   "Run 'dinodedupe process' to include them.")
 
         threshold = _threshold(store, threshold, settings)
@@ -152,6 +159,7 @@ def regroup_folder(folder: Path, threshold: float | None, settings: Settings, de
             raise WorkflowError("Need at least two embedded photos to look for duplicates.")
         _full_grouping(store, emb, threshold)
         store.set_meta(GROUP_THRESHOLD, threshold)
+        topic()
         print_summary(store, threshold, details)
 
 
@@ -185,8 +193,8 @@ def open_review(folder: Path) -> None:
             raise WorkflowError(f'{lib.root} has not been grouped yet. Run: dinodedupe process "{lib.root}"')
 
     app = Path(__file__).with_name("review_app.py")
-    print(f"Opening the review page for {lib.root} in your browser.")
-    print("Press Ctrl+C here when you are done.")
+    point(f"Opening the review page for {lib.root} in your browser.")
+    point("Press Ctrl+C here when you are done.")
     subprocess.run([sys.executable, "-m", "streamlit", "run", str(app),
                     "--server.address=localhost",   # only this computer can open the page, not the network
                     "--server.showEmailPrompt=false", "--browser.gatherUsageStats=false",
@@ -199,11 +207,11 @@ def run_folder(folder: Path, settings: Settings, threshold: float | None = None)
     process_folder(folder, settings, threshold)
     with Store(library.get(folder).db_path) as store:
         has_groups = bool(store.group_overview())
+    topic()
     if has_groups:
-        print()
         open_review(folder)
     else:
-        print("No duplicate groups, so there is nothing to review.")
+        point("No duplicate groups, so there is nothing to review.")
 
 
 # --------------------------------------------------------------------------- status
@@ -213,7 +221,7 @@ def print_summary(store: Store, threshold: float, details: bool = False) -> None
     in_groups = sum(row["present"] for row in overview)
     others = store.counts()["embedded"] - in_groups
     largest = max((row["present"] for row in overview), default=0)
-    print(f"\nThreshold {threshold}: {len(overview)} groups with {in_groups} photos "
+    point(f"Threshold {threshold}: {len(overview)} groups with {in_groups} photos "
           f"(largest: {largest}), {others} photos not duplicates.")
 
     sizes = Counter(row["present"] for row in overview)
@@ -222,7 +230,7 @@ def print_summary(store: Store, threshold: float, details: bool = False) -> None
 
     if details:
         for row in overview:
-            print(f"\nGroup {row['number']} ({row['present']} photos)")
+            point(f"Group {row['number']} ({row['present']} photos)")
             for photo in store.group_photos(row["id"]):
                 print(f"  {photo['rel_path']}")
 
@@ -230,10 +238,10 @@ def print_summary(store: Store, threshold: float, details: bool = False) -> None
 def print_status(folder: Path | None, settings: Settings) -> None:
     from dinodedupe.embedder import device_name, pick_device   # imported here: loading PyTorch takes a few seconds
 
-    print(f"Embedding device: {device_name(pick_device(settings.device))}")
+    point(f"Embedding device: {device_name(pick_device(settings.device))}")
     libs = [library.get(folder)] if folder else library.all_libraries()
     if not libs:
-        print("No folders have been processed yet. Run: dinodedupe process <folder>")
+        point("No folders have been processed yet. Run: dinodedupe process <folder>")
         return
     for lib in libs:
         with Store(lib.db_path) as store:
@@ -241,7 +249,8 @@ def print_status(folder: Path | None, settings: Settings) -> None:
             overview = store.group_overview()
             threshold = store.get_meta(GROUP_THRESHOLD)
         reviewed = sum(row["decided"] == row["present"] for row in overview)
-        print(f"\n{lib.root}")
+        topic()
+        point(str(lib.root))
         if not lib.exists:
             print(f'  Folder not found. If it was moved: dinodedupe relink "{lib.root}" <new location>')
         print(f"  Photos: {counts['present']} ({counts['embedded']} embedded, {counts['missing']} missing)")
@@ -262,38 +271,40 @@ def apply_folder(folder: Path, permanent: bool, yes: bool, allow_whole_groups: b
     with Store(lib.db_path) as store:
         plan = remover.plan_removal(store, lib.root)
         if plan.skipped:
-            print(f"{len(plan.skipped)} photo(s) marked Remove are skipped:")
+            point(f"{len(plan.skipped)} photo(s) marked Remove are skipped:")
             for rel, reason in plan.skipped:
                 print(f"  {rel}: {reason}")
         if not plan.photos:
-            print("Nothing to delete." if plan.skipped else "No photos are marked Remove, so nothing is deleted.")
+            point("Nothing to delete." if plan.skipped else "No photos are marked Remove, so nothing is deleted.")
             return
 
         where = "permanently" if permanent else "to the Recycle Bin"
-        print(f"{len(plan.photos)} photo(s) ({_size(plan.total_bytes)}) will be deleted {where} from {lib.root}.")
+        point(f"{len(plan.photos)} photo(s) ({_size(plan.total_bytes)}) will be deleted {where} from {lib.root}.")
         if plan.whole_groups:
-            print("\nWARNING: in these groups every photo is marked Remove, so no copy of the scene is kept:")
+            point("WARNING: in these groups every photo is marked Remove, so no copy of the scene is kept:")
             for number, paths in plan.whole_groups:
                 print(f"  Group {number}: {', '.join(paths)}")
 
         if not yes and _ask("\nType YES to delete them: ") != "YES":
-            print("Nothing deleted.")
+            point("Nothing deleted.")
             return
         if (plan.whole_groups and not allow_whole_groups
-                and _ask("Type YES again to delete every photo of the groups above: ") != "YES"):
-            print(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"\n'
+                and _ask("\nType YES again to delete every photo of the groups above: ") != "YES"):
+            point(f'Nothing deleted. To keep a photo of those groups: dinodedupe review "{lib.root}"\n'
                   "To delete whole groups without this question: dinodedupe apply --allow-whole-groups")
             return
 
+        topic()
+        space()
         result = remover.delete_photos(store, lib.root, plan.photos, permanent)
 
-    print(f"Deleted {result.deleted} photo(s), {_size(result.freed_bytes)}"
+    point(f"Deleted {result.deleted} photo(s), {_size(result.freed_bytes)}"
           + ("." if permanent else " (they can still be restored from the Recycle Bin)."))
     if result.failed:
-        print(f"WARNING: {len(result.failed)} photo(s) could not be deleted and are left as they were:")
+        point(f"WARNING: {len(result.failed)} photo(s) could not be deleted and are left as they were:")
         for rel, error in result.failed:
             print(f"  {rel}: {error}")
-    print("Groups left with fewer than 2 photos no longer appear in review.")
+    point("Groups left with fewer than 2 photos no longer appear in review.")
 
 
 def _ask(prompt: str) -> str:
@@ -322,14 +333,14 @@ def reset_folder(folder: Path, embeddings: bool, decisions: bool, everything: bo
     else:
         what = " and ".join(name for name, chosen in [("the embeddings and groups", embeddings),
                                                        ("the Keep/Remove choices", decisions)] if chosen)
-    print(f"This clears {what} of {lib.root}. Your photos are not touched.")
+    point(f"This clears {what} of {lib.root}. Your photos are not touched.")
     if not yes and _ask("Continue? [y/N]: ").lower() not in ("y", "yes"):
-        print("Nothing cleared.")
+        point("Nothing cleared.")
         return
 
     if everything:
         library.unregister(lib.root)
-        print("Cleared. The folder is no longer in the list of processed folders.")
+        point("Cleared. The folder is no longer in the list of processed folders.")
         return
     with Store(lib.db_path) as store:
         if embeddings:
@@ -338,13 +349,13 @@ def reset_folder(folder: Path, embeddings: bool, decisions: bool, everything: bo
             store.delete_meta(GROUP_EMBEDDING_KEY)   # the next process embeds and groups from scratch
         if decisions:
             store.clear_decisions()
-    print(f'Cleared. Next: dinodedupe process "{lib.root}"' if embeddings else "Cleared.")
+    point(f'Cleared. Next: dinodedupe process "{lib.root}"' if embeddings else "Cleared.")
 
 
 def relink_folder(old: Path, new: Path) -> None:
     lib = library.relink(old, new)
-    print(f"{library.normalise(old)} is now linked to {lib.root}.")
-    print(f'Run: dinodedupe process "{lib.root}" to check the photos there.')
+    point(f"{library.normalise(old)} is now linked to {lib.root}.")
+    point(f'Run: dinodedupe process "{lib.root}" to check the photos there.')
 
 
 def _existing_library(folder: Path) -> library.Library:

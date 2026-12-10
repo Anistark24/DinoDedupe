@@ -105,27 +105,36 @@ if (($env:Path -split ";") -notcontains $ToolBin) { $env:Path = "$ToolBin;$env:P
 $Exe = Join-Path $ToolBin "dinodedupe.exe"
 
 # ----------------------------------------------------------------- 5. check the install
-$Version = & $Exe --version
+$Version = & $Exe --version | Where-Object { $_ -like "dinodedupe *" } | Select-Object -First 1
 Assert-Success "Running dinodedupe"
 $StatusLines = & $Exe status
 $DeviceLine = $StatusLines | Where-Object { $_ -like "Embedding device*" } | Select-Object -First 1
 Write-Host ""
 Write-Host "Installed: $Version"
+Write-Host ""
 Write-Host $DeviceLine
 if ($UseGpu -and $DeviceLine -match "CPU") {
+    Write-Host ""
     Write-Host "WARNING: the GPU version is installed, but the graphics card can't be used, so DinoDedupe" -ForegroundColor Yellow
     Write-Host "will run on the CPU. Update the NVIDIA driver, or install the CPU version: install.ps1 -Cpu" -ForegroundColor Yellow
 }
 
 # ----------------------------------------------------------------- 6. next steps
+# Spacing like the program itself: one empty line between points, two between topics.
+Write-Host ""
 Write-Host ""
 Write-Host "Done. If 'dinodedupe' is not found, open a new terminal window. A terminal inside an editor"
 Write-Host "such as VS Code only finds it after the editor is closed completely and opened again."
+Write-Host ""
 Write-Host "Then run for example:"
 Write-Host '    dinodedupe process "C:\Path\To\Your\Photos"'
 Write-Host '    dinodedupe review'
+Write-Host ""
 Write-Host "Help on every command: dinodedupe --help"
 Write-Host ""
+Write-Host ""
 Write-Host "Switch between the GPU and CPU version: run this installer again with -Gpu or -Cpu."
+Write-Host ""
 Write-Host "Uninstall: uv tool uninstall dinodedupe, then delete $env:LOCALAPPDATA\DinoDedupe"
+Write-Host "(that folder holds the downloaded models and what DinoDedupe stored about your photo folders)."
 Write-Host ""

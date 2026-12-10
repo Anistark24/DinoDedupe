@@ -74,16 +74,16 @@ def test_config_set_lists_every_setting():
 
 # --------------------------------------------------------------------------- basics
 
-def test_output_ends_with_an_empty_line(monkeypatch, capsys):
+def test_output_has_an_empty_line_before_and_after(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["dinodedupe", "--version"])
     with pytest.raises(SystemExit):
         cli.start()
-    assert capsys.readouterr().out == f"dinodedupe {__version__}\n\n"
+    assert capsys.readouterr().out == f"\ndinodedupe {__version__}\n\n"
 
     monkeypatch.setattr(sys, "argv", ["dinodedupe", "process", "no_such_folder_xyz"])
     with pytest.raises(SystemExit):
         cli.start()                                       # also after an error
-    assert capsys.readouterr().out == "\n"
+    assert capsys.readouterr().out == "\n\n"            # the error itself goes to stderr
 
 
 def test_version_and_no_arguments():
@@ -149,7 +149,7 @@ def test_config_show_and_set():
     assert any(line.split()[:3] == ["threshold", "0.7", "saved"] for line in out.splitlines())
     assert "model" in out and "default" in out
     assert "embedded again" in run("config", "set", "model", "small")[1]
-    assert run("config", "set", "threshold", "default")[1] == "threshold = 0.65\n"
+    assert run("config", "set", "threshold", "default")[1].strip() == "threshold = 0.65"
 
     code, out = run("config", "set", "image_size", "300")
     assert code == 2 and "multiple of 14" in out
@@ -168,9 +168,10 @@ def test_model_list_and_remove():
     for name in ["small", "base", "large"]:
         assert f"facebook/dinov2-{name}" in out
     assert out.count("not downloaded") == 3                     # a fresh data folder has no models
-    assert "<- current setting" in out.splitlines()[1]          # base is the default
+    assert "<- current setting" in out.splitlines()[2]          # base is the default (line 0: "Models:")
     assert f"Models folder: {models.models_dir()}" in out
-    assert run("model", "remove", "large") == (0, "The large model is not downloaded.\n")
+    code, out = run("model", "remove", "large")
+    assert (code, out.strip()) == (0, "The large model is not downloaded.")
 
 
 # --------------------------------------------------------------------------- review folder list

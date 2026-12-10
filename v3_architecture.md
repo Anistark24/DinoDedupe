@@ -44,6 +44,7 @@ DinoDedupe/
     ├── grouping.py           # greedy anchor grouping (full) + matching new photos to anchors
     ├── workflow.py           # the steps of process / regroup / status
     ├── errors.py             # UserError: problems shown as a one-line message
+    ├── output.py             # printing with the spacing rule: one empty line between points, two between topics
     ├── remover.py            # applies Remove decisions
     └── review_app.py         # Streamlit review UI
 ```
@@ -122,7 +123,7 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 
 `<folder>` is always the **photo folder**, the same path for every command.
 
-Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands), for readability. Every command's output, and the installers' output, ends with an empty line, so it isn't squeezed against the terminal's next prompt.
+Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands), for readability. All output follows one spacing rule, so it never looks congested: **one empty line between points** (a message with its indented lines, or a progress bar) and **two empty lines between topics** (for `process`: scanning, embedding, grouping, next step). The output starts and ends with an empty line, so it isn't squeezed against the terminal's command lines. Every message goes through `output.point()` (`output.topic()` starts a topic), so the rule is kept in one place. The installers' closing messages follow the same rule.
 
 | Command | What it does |
 |---|---|

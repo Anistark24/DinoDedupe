@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
 from dinodedupe.errors import UserError
+from dinodedupe.output import point
 
 APP_NAME = "DinoDedupe"
 
@@ -143,14 +144,14 @@ def load_saved() -> dict:
         if not isinstance(raw, dict):
             raise ValueError("not a JSON object")
     except (OSError, ValueError) as exc:
-        print(f"WARNING: ignoring unreadable config file {path}: {exc}", file=sys.stderr)
+        point(f"WARNING: ignoring unreadable config file {path}: {exc}", err=True)
         return {}
     saved = {}
     for name, value in raw.items():
         try:
             saved[name] = parse_value(name, value)
         except SettingsError as exc:
-            print(f"WARNING: ignoring '{name}' in {path}: {exc}", file=sys.stderr)
+            point(f"WARNING: ignoring '{name}' in {path}: {exc}", err=True)
     return saved
 
 

@@ -118,12 +118,14 @@ case ":$PATH:" in
 esac
 
 # ----------------------------------------------------------------- 5. check the install
-version="$("$tool_bin/dinodedupe" --version)"
+version="$("$tool_bin/dinodedupe" --version | grep -m1 "^dinodedupe ")"
 device_line="$("$tool_bin/dinodedupe" status | grep -m1 "Embedding device" || true)"
 echo
 echo "Installed: $version"
+echo
 echo "$device_line"
 if [ "$use_gpu" = "yes" ] && echo "$device_line" | grep -q "CPU"; then
+    echo
     echo "WARNING: the GPU version is installed, but the graphics card can't be used, so DinoDedupe"
     echo "will run on the CPU. Update the NVIDIA driver, or install the CPU version: bash install.sh --cpu"
 fi
@@ -131,14 +133,23 @@ fi
 # ----------------------------------------------------------------- 6. next steps
 if [ "$(uname -s)" = "Darwin" ]; then data_dir="$HOME/Library/Application Support/DinoDedupe"
 else data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dinodedupe"; fi
+# Spacing like the program itself: one empty line between points, two between topics.
+echo
 echo
 echo "Done. If 'dinodedupe' is not found, open a new terminal. A terminal inside an editor"
 echo "such as VS Code only finds it after the editor is closed completely and opened again."
+echo
 echo "Then run for example:"
 echo "    dinodedupe process \"/path/to/your/photos\""
 echo "    dinodedupe review"
+echo
 echo "Help on every command: dinodedupe --help"
 echo
-[ "$(uname -s)" = "Darwin" ] || echo "Switch between the GPU and CPU version: run this installer again with --gpu or --cpu."
+echo
+if [ "$(uname -s)" != "Darwin" ]; then
+    echo "Switch between the GPU and CPU version: run this installer again with --gpu or --cpu."
+    echo
+fi
 echo "Uninstall: uv tool uninstall dinodedupe, then delete \"$data_dir\""
+echo "(that folder holds the downloaded models and what DinoDedupe stored about your photo folders)."
 echo

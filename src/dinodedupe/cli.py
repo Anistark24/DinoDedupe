@@ -15,6 +15,7 @@ import typer
 
 from dinodedupe import __version__, config, models, workflow
 from dinodedupe.errors import UserError
+from dinodedupe.output import point
 
 # Typer uses its own copy of Click, which is not public, so its help formatter is imported from there.
 from typer._click import Context, HelpFormatter
@@ -127,7 +128,7 @@ BatchSize = Annotated[
 
 def _version_callback(value: bool) -> None:
     if value:
-        typer.echo(f"dinodedupe {__version__}")
+        point(f"dinodedupe {__version__}")
         raise typer.Exit()
 
 
@@ -140,12 +141,13 @@ def main(
 
 
 def start() -> None:
-    """Start the program (the `dinodedupe` command): runs `app`, then prints an empty line,
-    so the output is not squeezed against the terminal's next prompt."""
+    """Start the program (the `dinodedupe` command): runs `app` with an empty line before
+    and after the output, so it is not squeezed against the terminal's command lines."""
+    print()
     try:
         app()
     finally:
-        typer.echo("")
+        print()
 
 
 # --------------------------------------------------------------------------- commands
@@ -156,11 +158,10 @@ def _friendly_errors():
     try:
         yield
     except UserError as exc:
-        typer.echo(f"Error: {exc}", err=True)
+        point(f"Error: {exc}", err=True)
         raise typer.Exit(1)
     except KeyboardInterrupt:
-        typer.echo("\nStopped. Everything finished so far is saved; run the same command again to continue.",
-                   err=True)
+        point("Stopped. Everything finished so far is saved; run the same command again to continue.", err=True)
         raise typer.Exit(130)
 
 
@@ -197,14 +198,15 @@ def _choose_folder() -> Path:
         raise UserError("No folders have been processed yet. Run: dinodedupe process <folder>")
     if len(choices) == 1:
         return choices[0][0].root
-    typer.echo("Processed folders:")
+    point("Processed folders:")
     for number, (lib, text) in enumerate(choices, start=1):
-        typer.echo(f"  {number}. {lib.root}  ({text})")
+        print(f"  {number}. {lib.root}  ({text})")
     while True:
+        print()
         number = typer.prompt("Which folder", type=int, default=1)
         if 1 <= number <= len(choices):
             return choices[number - 1][0].root
-        typer.echo(f"Please type a number from 1 to {len(choices)}.")
+        point(f"Please type a number from 1 to {len(choices)}.")
 
 
 @app.command()
@@ -321,10 +323,11 @@ def config_show() -> None:
             for name, value, is_saved, help_text in config.describe()]
     w_name = max(len(r[0]) for r in rows)
     w_value = max(len(r[1]) for r in rows)
+    point("Settings:")
     for name, value, source, help_text in rows:
-        typer.echo(f"  {name:<{w_name}}  {value:<{w_value}}  {source:<7}  {help_text}")
-    typer.echo(f"\nConfig file: {config.config_path()}")
-    typer.echo("Change one with: dinodedupe config set <name> <value>   ('default' restores the default)")
+        print(f"  {name:<{w_name}}  {value:<{w_value}}  {source:<7}  {help_text}")
+    point(f"Config file: {config.config_path()}")
+    point("Change one with: dinodedupe config set <name> <value>   ('default' restores the default)")
 
 
 def _config_set_help() -> str:
@@ -344,11 +347,11 @@ def config_set(key: Annotated[str, typer.Argument(help="Setting name: " + ", ".j
     try:
         new = config.set_value(key, value)
     except config.SettingsError as exc:
-        typer.echo(f"Error: {exc}", err=True)
+        point(f"Error: {exc}", err=True)
         raise typer.Exit(2)
-    typer.echo(f"{key} = {_fmt(new)}")
+    point(f"{key} = {_fmt(new)}")
     if key in ("model", "image_size", "resize_mode"):
-        typer.echo("Note: photos are embedded again (once) the next time each folder is processed.")
+        point("Note: photos are embedded again (once) the next time each folder is processed.")
 
 
 def _mb(n_bytes: int) -> str:
@@ -359,25 +362,26 @@ def _mb(n_bytes: int) -> str:
 def model_list() -> None:
     """Show the models and which ones are downloaded."""
     current = config.resolve().model
+    point("Models:")
     for name, info in models.MODELS.items():
         if models.is_downloaded(name):
             state = f"downloaded ({_mb(models.size_on_disk(name))})"
         else:
             state = f"not downloaded (about {info.download_mb} MB)"
         marker = "  <- current setting" if name == current else ""
-        typer.echo(f"  {name:<6} {info.repo_id:<22} {state}{marker}")
-    typer.echo(f"\nModels folder: {models.models_dir()}")
+        print(f"  {name:<6} {info.repo_id:<22} {state}{marker}")
+    point(f"Models folder: {models.models_dir()}")
 
 
 @model_app.command("download")
 def model_download(name: Annotated[ModelChoice, typer.Argument(help="Model to download.")]) -> None:
     """Download a model now, for offline use later."""
     if models.is_downloaded(name.value):
-        typer.echo(f"The {name.value} model is already downloaded.")
+        point(f"The {name.value} model is already downloaded.")
         return
-    typer.echo(f"Downloading the {name.value} model (about {models.MODELS[name.value].download_mb} MB)...")
+    point(f"Downloading the {name.value} model (about {models.MODELS[name.value].download_mb} MB)...")
     models.download(name.value)
-    typer.echo("Done. It can now be used without an internet connection.")
+    point("Done. It can now be used without an internet connection.")
 
 
 @model_app.command("remove")
@@ -385,6 +389,6 @@ def model_remove(name: Annotated[ModelChoice, typer.Argument(help="Model to dele
     """Delete a downloaded model to free disk space."""
     freed = models.remove(name.value)
     if freed:
-        typer.echo(f"Removed the {name.value} model ({_mb(freed)} freed).")
+        point(f"Removed the {name.value} model ({_mb(freed)} freed).")
     else:
-        typer.echo(f"The {name.value} model is not downloaded.")
+        point(f"The {name.value} model is not downloaded.")

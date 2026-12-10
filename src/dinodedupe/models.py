@@ -12,6 +12,7 @@ from huggingface_hub import snapshot_download
 from huggingface_hub.utils import logging as hf_logging
 
 from dinodedupe.config import data_dir
+from dinodedupe.output import point
 
 hf_logging.set_verbosity_error()   # hide "unauthenticated requests" notices; the models are public
 
@@ -55,7 +56,7 @@ def download(name: str) -> Path:
 def local_path(name: str) -> Path:
     """Folder of a model, downloading it first if needed."""
     if not is_downloaded(name):
-        print(f"Downloading the {name} model (about {MODELS[name].download_mb} MB, only needed once)...")
+        point(f"Downloading the {name} model (about {MODELS[name].download_mb} MB, only needed once)...")
         download(name)
     return model_dir(name)
 

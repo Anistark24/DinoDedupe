@@ -1,5 +1,7 @@
 import pytest
 
+from dinodedupe import output
+
 
 @pytest.fixture(autouse=True)
 def isolated_data_dir(tmp_path, monkeypatch):
@@ -7,6 +9,13 @@ def isolated_data_dir(tmp_path, monkeypatch):
     home = tmp_path / "dinodedupe_home"
     monkeypatch.setenv("DINODEDUPE_HOME", str(home))
     return home
+
+
+@pytest.fixture(autouse=True)
+def fresh_output(monkeypatch):
+    """Every test's output starts as a new run of the program: no empty line before the first message."""
+    monkeypatch.setattr(output, "_started", False)
+    monkeypatch.setattr(output, "_new_topic", False)
 
 
 @pytest.fixture

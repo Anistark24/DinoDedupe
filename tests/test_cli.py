@@ -62,6 +62,7 @@ def test_help_has_space_between_options_and_headings():
     assert "\n\n\nOptions:\n\n\n  -t, --threshold" in text
     assert "[0.0<=x<=1.0]\n\n  --model" in text       # one blank line between options, still aligned
     assert "\n\n  --image-size <int range>       Side length" in text
+    assert text.endswith("Show this message and exit.\n \n")   # an empty line after the help
 
 
 def test_config_set_lists_every_setting():

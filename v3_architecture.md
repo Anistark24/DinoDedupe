@@ -122,7 +122,7 @@ Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-nor
 
 `<folder>` is always the **photo folder**, the same path for every command.
 
-Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands) for readability.
+Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands), and an empty line at the end, for readability.
 
 | Command | What it does |
 |---|---|

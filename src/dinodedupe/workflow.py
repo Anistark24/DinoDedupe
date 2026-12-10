@@ -24,11 +24,12 @@ class WorkflowError(UserError):
 
 # --------------------------------------------------------------------------- process
 
-def process_folder(folder: Path, settings: Settings, threshold: float | None = None) -> None:
+def process_folder(folder: Path, settings: Settings, threshold: float | None = None) -> bool:
     """Scan, embed what is missing, group, and print a summary.
 
     `threshold` is the --threshold option. Without it, the folder keeps the threshold
     it was last grouped with (e.g. one chosen with regroup); a new folder uses the setting.
+    Returns False if the user chose not to drop their review choices, so nothing was done.
     """
     lib, created = library.get_or_create(folder)
     if created:
@@ -36,9 +37,13 @@ def process_folder(folder: Path, settings: Settings, threshold: float | None = N
             point(f"Note: {other.root} is processed separately, so photos in both folders are embedded twice.")
 
     with Store(lib.db_path) as store:
-        _scan(store, lib.root, settings)
         key = settings.embedding_key
         old_key = store.get_meta(GROUP_EMBEDDING_KEY)
+        threshold = _threshold(store, threshold, settings)
+        if not _may_rebuild(store, threshold, key):
+            return False
+
+        _scan(store, lib.root, settings)
         todo = store.needing_embedding(key)
         present = store.counts()["present"]
         topic()
@@ -48,12 +53,38 @@ def process_folder(folder: Path, settings: Settings, threshold: float | None = N
         if todo:
             _embed(store, lib.root, settings, todo)
 
-        threshold = _threshold(store, threshold, settings)
         topic()
         if _group(store, key, threshold):
             print_summary(store, threshold)
             topic()
             point(f'Next: dinodedupe review "{lib.root}"')
+    return True
+
+
+def _may_rebuild(store: Store, threshold: float, key: str) -> bool:
+    """If all groups are about to be rebuilt (new threshold, or new model or image settings)
+    and the folder has review choices, ask whether to drop them. The groups change, so the
+    choices made for the old groups no longer fit. True if nothing needs asking or the user
+    typed YES (the choices are then dropped); False if the user said no."""
+    old_threshold = store.get_meta(GROUP_THRESHOLD)
+    old_key = store.get_meta(GROUP_EMBEDDING_KEY)
+    choices = store.counts()["choices"]
+    reasons = []
+    if old_threshold is not None and float(old_threshold) != threshold:
+        reasons.append(f"The threshold changes from {float(old_threshold)} to {threshold}.")
+    if old_key is not None and old_key != key:
+        reasons.append(f"The model or image settings change ({old_key} -> {key}).")
+    if not reasons or not choices:
+        return True
+
+    point(" ".join(reasons))
+    point(f"All groups will be rebuilt and your Keep/Remove choices for {choices} photo(s) are dropped, "
+          "so every group has to be reviewed again.")
+    if _ask("\nType YES to continue, or NO to stop: ") != "YES":
+        point("Nothing done. Your groups and choices are unchanged.")
+        return False
+    store.clear_decisions()
+    return True
 
 
 def _scan(store: Store, root: Path, settings: Settings) -> None:
@@ -100,8 +131,7 @@ def _group(store: Store, key: str, threshold: float) -> bool:
     if old_threshold is None or store.get_meta(GROUP_EMBEDDING_KEY) != key:
         _full_grouping(store, emb, threshold)
     elif float(old_threshold) != threshold:
-        point(f"Threshold changed from {float(old_threshold)} to {threshold}: "
-              "rebuilding all groups (your decisions are kept).")
+        point(f"Threshold changed from {float(old_threshold)} to {threshold}: rebuilding all groups.")
         _full_grouping(store, emb, threshold)
     else:
         _incremental_grouping(store, emb, threshold)
@@ -141,26 +171,33 @@ def _incremental_grouping(store: Store, emb, threshold: float) -> None:
 # --------------------------------------------------------------------------- regroup
 
 def regroup_folder(folder: Path, threshold: float | None, settings: Settings, details: bool = False) -> None:
-    """Rebuild all groups from stored embeddings, without running the model."""
+    """Group again from stored embeddings, without running the model.
+
+    A new threshold rebuilds all groups (asking first if there are review choices, which
+    are then dropped). The same threshold keeps the groups and choices and only places
+    embedded photos that are in no group yet.
+    """
     lib = _existing_library(folder)
     with Store(lib.db_path) as store:
         key = store.get_meta(GROUP_EMBEDDING_KEY)
         if key is None:
             raise WorkflowError(f'{lib.root} has no embeddings yet. Run: dinodedupe process "{lib.root}"')
+        threshold = _threshold(store, threshold, settings)
+        if not _may_rebuild(store, threshold, key):
+            return
+
         _scan(store, lib.root, settings)
         waiting = len(store.needing_embedding(key))
         if waiting:
             point(f"{waiting} photo(s) are not embedded yet and are left out. "
                   "Run 'dinodedupe process' to include them.")
+        if float(store.get_meta(GROUP_THRESHOLD)) == threshold:
+            point(f"Same threshold as before ({threshold}): the groups and your choices are kept, "
+                  "and only photos that are in no group yet are placed.")
 
-        threshold = _threshold(store, threshold, settings)
-        emb = store.load_embeddings(key)
-        if len(emb) < 2:
-            raise WorkflowError("Need at least two embedded photos to look for duplicates.")
-        _full_grouping(store, emb, threshold)
-        store.set_meta(GROUP_THRESHOLD, threshold)
         topic()
-        print_summary(store, threshold, details)
+        if _group(store, key, threshold):            # prints why if there are too few photos
+            print_summary(store, threshold, details)
 
 
 # --------------------------------------------------------------------------- review
@@ -204,7 +241,8 @@ def open_review(folder: Path) -> None:
 
 def run_folder(folder: Path, settings: Settings, threshold: float | None = None) -> None:
     """`process`, then `review` if there is anything to review."""
-    process_folder(folder, settings, threshold)
+    if not process_folder(folder, settings, threshold):
+        return
     with Store(library.get(folder).db_path) as store:
         has_groups = bool(store.group_overview())
     topic()
@@ -328,11 +366,12 @@ def reset_folder(folder: Path, embeddings: bool, decisions: bool, everything: bo
     if not (embeddings or decisions or everything):
         raise WorkflowError("Choose what to clear: --embeddings, --decisions or --all.")
     lib = library.get(folder)          # works even if the photo folder no longer exists
+    if embeddings:
+        decisions = True   # new embeddings mean new groups, so the old choices no longer fit
     if everything:
         what = "everything stored for this folder (embeddings, groups and Keep/Remove choices)"
     else:
-        what = " and ".join(name for name, chosen in [("the embeddings and groups", embeddings),
-                                                       ("the Keep/Remove choices", decisions)] if chosen)
+        what = "the embeddings, groups and Keep/Remove choices" if embeddings else "the Keep/Remove choices"
     point(f"This clears {what} of {lib.root}. Your photos are not touched.")
     if not yes and _ask("Continue? [y/N]: ").lower() not in ("y", "yes"):
         point("Nothing cleared.")

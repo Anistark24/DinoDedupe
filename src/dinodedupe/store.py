@@ -316,6 +316,8 @@ class Store:
             "missing": self._count("SELECT COUNT(*) FROM images WHERE present = 0"),
             "embedded": self._count("SELECT COUNT(*) FROM images WHERE present = 1 AND embedding IS NOT NULL"),
             "decided": self._count("SELECT COUNT(*) FROM decisions"),
+            # choices still in effect: not yet carried out by apply
+            "choices": self._count("SELECT COUNT(*) FROM decisions WHERE applied_at IS NULL"),
             "to_remove": self._count(
                 "SELECT COUNT(*) FROM decisions d JOIN images i ON i.id = d.image_id "
                 "WHERE d.decision = 'Remove' AND d.applied_at IS NULL AND i.present = 1"),

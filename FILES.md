@@ -164,7 +164,13 @@ These use a fake embedder: each test "photo" is a small text file holding its ow
 |---|---|
 | `test_first_process_groups_similar_photos` | The first `process` groups similar photos and leaves the others out. |
 | `test_new_photos_join_existing_groups_or_form_new_ones` | Incremental grouping: a new photo joins the group whose anchor it matches, another forms a new group with an old ungrouped photo, and group numbers stay the same. |
-| `test_decisions_survive_regrouping` | Keep/Remove choices are not lost when the groups are rebuilt. |
+| `test_new_threshold_after_review_asks_and_yes_drops_choices` | After review, a new threshold asks first; YES drops every choice and rebuilds the groups. |
+| `test_no_leaves_everything_unchanged` | Answering NO does nothing at all: not even new photos are scanned, and groups, choices and threshold stay as they were. |
+| `test_anything_but_yes_counts_as_no` | Only YES drops the choices, so a typo can't throw away review work. |
+| `test_regroup_with_new_threshold_asks_too` | `regroup` with a new threshold asks the same question. |
+| `test_new_model_after_review_asks` | A new model (or image settings) after review asks too, because all groups are rebuilt. |
+| `test_same_threshold_keeps_choices_and_adds_new_photos` | With the same threshold nothing is asked: new photos join their group, the choices stay, and the group becomes pending again. |
+| `test_no_question_without_review_choices` | Before any review, a new threshold just regroups without asking. |
 | `test_changed_threshold_rebuilds_with_message` | A different `--threshold` rebuilds all groups and tells the user why. |
 | `test_regroup_threshold_is_kept_by_next_process` | After tuning with `regroup`, a plain `process` keeps that threshold instead of going back to the default. |
 | `test_edited_photo_is_embedded_and_grouped_again` | An edited photo is embedded again and moves to the group it now matches. |
@@ -203,9 +209,10 @@ These run the real `dinodedupe` command line (Typer's `CliRunner`) with the same
 | `test_failed_deletion_is_reported_and_photo_kept` | A photo that can't be deleted (e.g. open in another program) is reported and stays marked, so the next `apply` tries again. |
 | `test_reset_needs_a_choice` | `reset` without a flag explains the options instead of clearing anything. |
 | `test_reset_asks_first` | `reset` clears nothing unless the user confirms. |
-| `test_reset_embeddings_keeps_decisions` | `--embeddings` clears embeddings and groups but keeps choices, and the next `process` rebuilds the groups. |
+| `test_reset_embeddings_clears_choices_too` | `--embeddings` clears embeddings, groups and choices (and says so before asking), and the next `process` rebuilds the groups with nothing decided. |
 | `test_reset_decisions` | `--decisions` clears only the Keep/Remove choices. |
 | `test_reset_all_forgets_folder_but_keeps_photos` | `--all` deletes the folder's database and registry entry, even after the folder was moved, and never touches the photos. |
 | `test_relink_after_moving_folder` | After moving a folder, `status` suggests `relink`, and after `relink` the stored choices are found again at the new place. |
 | `test_relink_unknown_folder` | `relink` of a folder that was never processed gives a clear message. |
 | `test_run_processes_then_reviews` | `run` processes the folder and opens the review page only when there are groups to review. |
+| `test_run_stops_when_choices_are_not_dropped` | If the user answers NO to dropping the review choices, `run` stops and doesn't open the review page. |

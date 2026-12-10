@@ -172,7 +172,9 @@ def process(folder: ExistingFolder, threshold: Threshold = None, model: ModelOpt
     """Embed new or changed photos and group similar ones.
 
     Only photos that are new, edited or embedded with other settings are embedded.
-    Your earlier Keep/Remove choices are kept.
+    New photos are added to the existing groups, and your Keep/Remove choices are kept.
+    If the threshold, model, image size or resize mode changed, all groups are rebuilt:
+    if you have review choices, you are asked first, because they are dropped.
     """
     with _friendly_errors():
         settings = config.resolve(threshold=threshold, model=model, image_size=image_size,
@@ -231,8 +233,10 @@ def regroup(
 ) -> None:
     """Regroup with a new threshold, without running the model.
 
-    All groups are rebuilt from the stored embeddings, so it is fast. Prints how many groups were found; the
-    threshold used is kept for this folder. Keep/Remove choices are kept.
+    Uses the stored embeddings, so it is fast. Prints how many groups were found; the
+    threshold used is kept for this folder. A new threshold rebuilds all groups: if you
+    have review choices, you are asked first, because they are dropped. The same
+    threshold keeps the groups and choices and only places photos not in a group yet.
     """
     with _friendly_errors():
         settings = config.resolve(threshold=threshold)
@@ -281,8 +285,8 @@ def reset(
     folder: Annotated[Path, typer.Argument(help="The photo folder whose stored data is cleared.",
                                            file_okay=False, resolve_path=True)],
     embeddings: Annotated[bool, typer.Option(
-        "--embeddings", help="Clear the embeddings and groups: the next process embeds and groups again. "
-                             "Keep/Remove choices are kept.")] = False,
+        "--embeddings", help="Clear the embeddings, groups and Keep/Remove choices: the next process "
+                             "embeds and groups again, and every group is reviewed again.")] = False,
     decisions: Annotated[bool, typer.Option("--decisions", help="Clear the Keep/Remove choices.")] = False,
     all_: Annotated[bool, typer.Option(
         "--all", help="Clear everything stored for this folder and remove it from "
@@ -351,7 +355,8 @@ def config_set(key: Annotated[str, typer.Argument(help="Setting name: " + ", ".j
         raise typer.Exit(2)
     point(f"{key} = {_fmt(new)}")
     if key in ("model", "image_size", "resize_mode"):
-        point("Note: photos are embedded again (once) the next time each folder is processed.")
+        point("Note: photos are embedded again (once) the next time each folder is processed. "
+              "Folders with review choices ask first, because the groups are rebuilt and the choices dropped.")
 
 
 def _mb(n_bytes: int) -> str:

@@ -58,17 +58,90 @@ def test_new_photos_join_existing_groups_or_form_new_ones(folder, capsys):
     assert "1 photo(s) joined existing groups, 1 new group(s)" in capsys.readouterr().out
 
 
-def test_decisions_survive_regrouping(folder):
+def review_all(folder):
+    """Mark every photo Keep, as if every group was reviewed."""
+    with Store(library.get(folder).db_path) as store:
+        store.save_decisions([(row["id"], "Keep") for row in store.conn.execute("SELECT id FROM images")])
+
+
+def answer(monkeypatch, reply):
+    """Answer the YES/NO question with `reply`; records the questions asked."""
+    asked = []
+    monkeypatch.setattr(workflow, "_ask", lambda prompt: asked.append(prompt) or reply)
+    return asked
+
+
+def choices(folder):
+    with Store(library.get(folder).db_path) as store:
+        return store.counts()["choices"]
+
+
+@pytest.fixture
+def reviewed(folder):
+    """A grouped folder (a1+a2 at 0.9) whose group has been reviewed."""
     write_photo(folder, "a1.jpg", [1, 0, 0])
-    write_photo(folder, "a2.jpg", [0.99, 0.1, 0])
-    process(folder)
-    with Store(library.get(folder).db_path) as store:
-        with store.transaction() as c:
-            c.execute("INSERT INTO decisions (image_id, decision, decided_at) "
-                      "SELECT id, 'Keep', 'now' FROM images")
-    process(folder, threshold=0.95)
-    with Store(library.get(folder).db_path) as store:
-        assert store.counts()["decided"] == 2
+    write_photo(folder, "a2.jpg", [0.9, 0.3, 0])        # similarity about 0.95
+    process(folder, threshold=0.9)
+    review_all(folder)
+    return folder
+
+
+def test_new_threshold_after_review_asks_and_yes_drops_choices(reviewed, monkeypatch, capsys):
+    asked = answer(monkeypatch, "YES")
+    process(reviewed, threshold=0.97)
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and "The threshold changes from 0.9 to 0.97." in out
+    assert "choices for 2 photo(s) are dropped" in out
+    assert choices(reviewed) == 0 and groups(reviewed) == {}
+
+
+def test_no_leaves_everything_unchanged(reviewed, monkeypatch, capsys):
+    answer(monkeypatch, "NO")
+    write_photo(reviewed, "a3.jpg", [1, 0.01, 0])        # not even scanned when the answer is no
+    process(reviewed, threshold=0.97)
+    assert "Nothing done" in capsys.readouterr().out
+    assert choices(reviewed) == 2 and groups(reviewed) == {1: ["a1.jpg", "a2.jpg"]}
+    with Store(library.get(reviewed).db_path) as store:
+        assert store.counts()["present"] == 2 and store.get_meta(workflow.GROUP_THRESHOLD) == "0.9"
+
+
+def test_anything_but_yes_counts_as_no(reviewed, monkeypatch):
+    answer(monkeypatch, "yes please")
+    workflow.regroup_folder(reviewed, 0.97, SETTINGS)
+    assert choices(reviewed) == 2 and groups(reviewed) == {1: ["a1.jpg", "a2.jpg"]}
+
+
+def test_regroup_with_new_threshold_asks_too(reviewed, monkeypatch):
+    asked = answer(monkeypatch, "YES")
+    workflow.regroup_folder(reviewed, 0.97, SETTINGS)
+    assert len(asked) == 1 and choices(reviewed) == 0 and groups(reviewed) == {}
+
+
+def test_new_model_after_review_asks(reviewed, monkeypatch, capsys):
+    asked = answer(monkeypatch, "YES")
+    process(reviewed, settings=Settings(threshold=0.9, model="small"))
+    assert len(asked) == 1 and "The model or image settings change" in capsys.readouterr().out
+    assert choices(reviewed) == 0 and groups(reviewed) == {1: ["a1.jpg", "a2.jpg"]}
+
+
+def test_same_threshold_keeps_choices_and_adds_new_photos(reviewed, monkeypatch):
+    asked = answer(monkeypatch, "YES")
+    write_photo(reviewed, "a3.jpg", [1, 0.01, 0])
+    process(reviewed)                                    # no --threshold: the folder's own 0.9
+    workflow.regroup_folder(reviewed, 0.9, SETTINGS)
+    assert asked == [] and choices(reviewed) == 2
+    with Store(library.get(reviewed).db_path) as store:
+        row = store.group_overview()[0]
+        assert (row["present"], row["decided"]) == (3, 2)   # pending again: only a3.jpg is new
+
+
+def test_no_question_without_review_choices(folder, monkeypatch):
+    asked = answer(monkeypatch, "NO")
+    write_photo(folder, "a1.jpg", [1, 0, 0])
+    write_photo(folder, "a2.jpg", [0.9, 0.3, 0])
+    process(folder, threshold=0.9)
+    process(folder, threshold=0.97)                      # nothing reviewed yet: just regroups
+    assert asked == [] and groups(folder) == {}
 
 
 def test_changed_threshold_rebuilds_with_message(folder, capsys):

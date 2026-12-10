@@ -168,16 +168,16 @@ def test_reset_asks_first(folder):
     assert "Nothing cleared" in out
 
 
-def test_reset_embeddings_keeps_decisions(folder):
+def test_reset_embeddings_clears_choices_too(folder):
     mark(folder, a2_jpg="Remove")
-    code, out = run("reset", folder, "--embeddings", "--yes")
-    assert code == 0 and "Cleared" in out
+    code, out = run("reset", folder, "--embeddings", input="y\n")
+    assert code == 0 and "Keep/Remove choices" in out and "Cleared" in out
     with store_of(folder) as store:
         assert store.counts()["embedded"] == 0 and store.group_overview() == []
-        assert store.counts()["to_remove"] == 1
+        assert store.counts()["decided"] == 0
     workflow.process_folder(folder, Settings())                 # embeds and groups from scratch
     with store_of(folder) as store:
-        assert len(store.group_overview()) == 2 and store.counts()["to_remove"] == 1
+        assert len(store.group_overview()) == 2 and store.counts()["decided"] == 0
 
 
 def test_reset_decisions(folder):
@@ -228,3 +228,14 @@ def test_run_processes_then_reviews(tmp_path, monkeypatch):
     write_photo(root, "x2.jpg", [0.99, 0.1, 0])
     code, out = run("run", root)
     assert code == 0 and opened == [root]
+
+
+def test_run_stops_when_choices_are_not_dropped(folder, monkeypatch):
+    opened = []
+    monkeypatch.setattr(workflow, "open_review", opened.append)
+    mark(folder, a1_jpg="Keep", a2_jpg="Remove")
+    code, out = run("run", folder, "--threshold", "0.99", input="NO\n")
+    assert code == 0 and "Type YES to continue, or NO to stop" in out and "Nothing done" in out
+    assert opened == []
+    with store_of(folder) as store:
+        assert store.counts()["choices"] == 2

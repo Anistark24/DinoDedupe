@@ -1,233 +1,229 @@
-# DinoDedupe v3: architecture plan
+# How DinoDedupe works (v3)
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–8 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests; `uv.lock` and both installers, with `install.ps1` tested on Windows. Step 9 in progress: Apache 2.0 license, v2 files removed, README and CLI guide written, version 3.0.0, final Windows install (`install.ps1 -Cpu`) checked; left: merge into `main` and tag `v3.0`).
+This document explains how DinoDedupe works inside: what happens at each step, where it keeps its data, and why it is built this way. It is for anyone who wants to understand the tool or work on it. To use the tool, see the [CLI guide](CLI_GUIDE.md). To install it, see the [README](README.md).
 
-## Goal
+Status: **version 3.0.0**, released as `v3.0`. The Windows installer is tested. The macOS/Linux installer has not been tested on a real machine yet.
 
-Keep everything v2 does (DINOv2 embeddings, resumable incremental embedding, greedy cosine grouping, Keep/Remove review in the browser, safe deletion), but make it easier to use:
+## The idea in short
 
-- one installable package with one CLI command, `dinodedupe`
-- no settings edited in code: defaults come from a config file and can be overridden with CLI flags
-- the user only ever gives the path of their **photo folder**, and the tool finds its own state
-- a one-shot installer for new machines
-- the photo folder is never written to, except by `apply` deleting photos the user marked Remove
+DinoDedupe finds photos that show the same scene and lets you decide which ones to keep. It works in three steps:
+
+```
+ your photo folder
+        │
+        ▼
+ 1. process ── scan the folder ─► embed new photos ─► group similar photos
+        │
+        ▼
+ 2. review ─── a page in your browser: Keep or Remove for each photo
+        │
+        ▼
+ 3. apply ──── delete the photos marked Remove (Recycle Bin by default)
+```
+
+A few rules shape the whole design:
+
+- **The photo folder is never written to.** DinoDedupe only reads your photos. The one exception is `apply`, which deletes the photos you marked Remove, after you confirm.
+- **You only ever give the path of your photo folder.** DinoDedupe keeps everything it knows about that folder in its own data folder and finds it again from the path.
+- **Nothing is done twice.** Embeddings and review choices are saved as they are made. You can stop at any time and continue later, and new photos are added without redoing the old ones.
+- **One command.** Everything is done with `dinodedupe` and its sub-commands. Settings are changed with `dinodedupe config` or with command options, never in the code.
+
+## The code
+
+The program is a Python package in `src/dinodedupe/`:
+
+| File | Its job |
+|---|---|
+| `cli.py` | The `dinodedupe` command: reads the options and calls the modules below. `start()` is where the program begins. |
+| `workflow.py` | What each command does, step by step. |
+| `scanner.py` | Finds the photos in a folder and its sub-folders. |
+| `embedder.py` | Turns photos into embeddings with DINOv2, and picks the GPU or CPU. |
+| `models.py` | Downloads, lists and removes the DINOv2 models. |
+| `grouping.py` | The grouping maths: putting similar photos together. |
+| `store.py` | The database of one photo folder. |
+| `library.py` | The list of processed folders, and which database belongs to which folder. |
+| `remover.py` | The safety checks and the deleting for `apply`. |
+| `review_app.py` | The review page (a Streamlit app). |
+| `config.py` | The settings and their defaults, and where the data folder is. |
+| `output.py` | Prints every message with the same spacing. |
+| `errors.py` | Errors that are shown to the user as one clear line instead of a crash report. |
+
+`FILES.md` describes every file and every test in more detail.
+
+## Where the data is kept
+
+Everything DinoDedupe remembers is in one data folder per computer, never inside the photo folder:
+
+```
+%LOCALAPPDATA%\DinoDedupe\        (macOS: ~/Library/Application Support/DinoDedupe,
+│                                  Linux:  ~/.local/share/dinodedupe)
+├── config.json                   your saved settings (only the ones you changed)
+├── libraries.json                the processed folders, and the database of each
+├── libraries\<id>.sqlite         one database per processed photo folder
+└── models\<small|base|large>\    the downloaded DINOv2 models
+```
+
+**There is one database per photo folder.** It is a single SQLite file with five tables:
+
+| Table | What it holds |
+|---|---|
+| `images` | every photo: its path inside the folder, its size and modification time, its embedding, the settings the embedding was made with, and whether the photo is still there |
+| `groups` | every group: its number, its *anchor* photo, and a copy of the anchor's embedding |
+| `group_members` | which photo is in which group |
+| `decisions` | your Keep/Remove choice for each photo, when you made it, and when `apply` carried out a Remove |
+| `meta` | the threshold and model settings the current groups were built with |
+
+Paths are stored relative to the photo folder. So if you move the folder, you can connect it again with `dinodedupe relink`. Changes are written in transactions, so an interrupted command can't leave the database half-updated. With the default model a photo takes about 3 KB, so 100,000 photos need about 300 MB.
+
+## Step 1: process
+
+`dinodedupe process <folder>` scans the folder, embeds the photos and groups them.
+
+### Scanning
+
+DinoDedupe walks through the folder and all its sub-folders and lists the photos by file type (`.jpg`, `.png`, `.heic` and others, in any capitals). Links to other folders are not followed, so a link can't make the scan run forever. The list is then compared with the database:
+
+- **New photos** are added.
+- **Changed photos** (a different size or modification time) lose their embedding and their Keep/Remove choice, because they are no longer the photo you reviewed. They are embedded and reviewed again.
+- **Missing photos** are marked missing and left out of the groups. Their data is kept in case they come back.
+- **Returning photos** are marked present again. If `apply` deleted a photo and you restored it, it comes back undecided, so it is reviewed again.
+
+### Embedding
+
+An *embedding* is a list of numbers that describes what a photo shows. Photos of the same scene get similar numbers. DinoDedupe uses Meta's DINOv2 model for this (the model's summary output, its "CLS token").
+
+- Only photos without an up-to-date embedding are embedded: new and changed photos, and photos embedded with other settings (another model, image size or resize mode).
+- Each photo is turned upright (using the camera's orientation tag) and resized for the model. `squash` keeps the whole photo, slightly stretched. `crop` keeps the centre square. The photos go to the model in small batches, and the next photos are loaded in the background while the model works.
+- Embeddings are saved every 64 photos. If you press Ctrl+C, the photos already done are kept and the next run continues from there. A photo that can't be read is reported and tried again next time.
+- Embeddings are made the same way on the CPU and the GPU, so both can be used for one folder.
+- The model is downloaded the first time it is needed, into DinoDedupe's own `models` folder (only the two files it needs). After that it works offline.
+
+### Grouping
+
+Two photos are compared by the *cosine similarity* of their embeddings. 1 means identical, and lower means less alike. Photos at or above the **threshold** (default 0.65) count as similar.
+
+**Full grouping** is used the first time a folder is processed, and whenever the groups have to be rebuilt (see below):
+
+1. The photos are taken in order of their path.
+2. The first photo that is not in a group yet becomes the *anchor* of a new group. Every other photo not in a group yet that is similar enough to the anchor joins that group.
+3. This repeats until every photo has been considered. Photos that match nothing stay alone and are not shown for review.
+
+This is the same method as v2, and a test checks that it finds exactly the same groups. The method is *greedy*: the result depends a little on the order of the files.
+
+**Adding new photos** with the same threshold and settings as before keeps the existing groups and their numbers:
+
+1. Each photo that is in no group is compared with every group's anchor. If it is similar enough to one, it joins the most similar one. That group becomes pending again: your earlier choices stay, and only the new photo needs a decision.
+2. The photos that matched no anchor are grouped among themselves with the full method, and their groups get the next numbers.
+
+The anchor's embedding is stored with the group, so a group still attracts new photos after its anchor photo was deleted. A group with fewer than 2 photos left (for example after `apply`) is hidden from review and status. A new matching photo brings it back.
+
+**Which threshold is used:** the `--threshold` option if given. Otherwise, the threshold the folder was grouped with last time, so a value you chose with `regroup` sticks. For a new folder, the saved `threshold` setting.
+
+### When the groups are rebuilt
+
+A new threshold, or a new model, image size or resize mode, changes the groups, so all groups are rebuilt with the full method. A new threshold needs no new embeddings; new model settings do.
+
+Your Keep/Remove choices were made for the old groups, so they no longer fit the new ones. So if you have already reviewed at least one group, DinoDedupe first says what changed and asks `Drop the choices and rebuild the groups? [y/n]`. This is asked before anything is scanned or embedded.
+
+- **Yes:** every choice is dropped and the groups are rebuilt. All groups are new on the review page.
+- **No:** nothing is done at all.
+
+If nothing has been reviewed yet, the groups are simply rebuilt without asking. `dinodedupe reset --embeddings` also clears the choices, for the same reason.
+
+`dinodedupe regroup` groups again from the stored embeddings without running the model, so trying another threshold takes seconds. With a new threshold it rebuilds the groups as described above. With the same threshold it only places photos that are in no group yet, like `process` does.
+
+## Step 2: review
+
+`dinodedupe review` starts the review page (a Streamlit app) and opens it in your browser. The page only accepts connections from the same computer, so nobody else on the network can see your photos.
+
+- The page shows one group at a time. Each photo shows its path, resolution and file size, and has a Keep/Remove choice (Keep to start with).
+- Choices are saved **only when you submit the whole group**. If you leave a group without submitting, its choices are discarded. Skipping a group saves nothing.
+- Whether a group is reviewed is not stored separately: a group is finished when every photo in it has a choice. So a group that gets a new photo automatically becomes pending again.
+- The sidebar lists every group: ✅ reviewed, ⏳ pending, ⚠️ a photo in it can't be shown. Any group can be opened again and changed.
+- When you open the page again, it continues with the first pending group.
+- A photo that was deleted or damaged since the last `process` can't be shown. Its group can't be finished and is marked ⚠️ until you fix or delete the file and run `process`.
+- When nothing is left to review, the page shows only a summary: that all groups are reviewed and the `apply` command to run, or which groups are stuck and why.
+
+## Step 3: apply
+
+`dinodedupe apply` deletes the photos marked Remove. It is the only part of DinoDedupe that changes your photo folder, so it is careful:
+
+1. **Every photo is checked first.** It must still exist, be inside the photo folder, and have the same size and modification time as when you reviewed it. A photo that fails a check is skipped and listed with the reason.
+2. **You confirm.** It shows how many photos will be deleted, and their total size, and asks `Delete these N photo(s)? [y/n]`.
+3. **The last copy of a scene is protected.** For every group, it checks on disk that at least one photo that is not being deleted still exists. If none would be left (every photo is marked Remove, or the photo you kept has since been deleted or moved), it lists those groups and asks `Delete every photo of these groups too? [y/n]`. No keeps the photos of those groups and still deletes the others.
+4. **It deletes** to the Recycle Bin (Trash on macOS/Linux), unless `--permanent` is given. Each deletion is recorded in the database straight away. A photo that can't be deleted (for example because it is open in another program) is reported and stays as it was.
+
+`--yes` skips only the question in step 2. The question in step 3 is skipped only with `--allow-whole-groups`, so a script using `--yes` can't delete every copy of a scene by accident.
+
+## The other commands
+
+- **`run`:** `process`, then `review` if any groups were found.
+- **`status`:** for each folder, the photos (embedded, missing), the groups (reviewed, pending), the threshold and how many photos are marked Remove. It also shows the device the next embedding would use.
+- **`reset`:** clears what was stored for one folder: `--decisions` (the choices), `--embeddings` (the embeddings, groups and choices) or `--all` (everything, and the folder is forgotten). Photos are never touched.
+- **`relink`:** connects a folder's data to its new location after the folder was moved or renamed.
+- **`config show` / `config set`:** show and change the saved settings.
+- **`model list` / `download` / `remove`:** the DINOv2 models on disk.
+
+A folder inside a processed folder, or one that contains it, is processed separately with its own database. DinoDedupe points out that photos in both are embedded twice.
+
+## Talking to the user
+
+- **Questions:** every yes/no question ends with `[y/n]` and accepts only y, n, yes or no, in any capitals. Anything else, including Enter alone, is asked again, so nothing is decided by accident. When there is no keyboard input (in a script), the answer is no. Choosing a folder by number works the same way.
+- **Errors** that the user can fix (a folder that doesn't exist, a wrong setting, no GPU) are shown as one clear line that says what to do, not as a crash report.
+- **Spacing:** all output follows one rule so it never looks crowded. There is one empty line between messages, two between topics (for `process`: scanning, embedding, grouping, next step), and an empty line before and after the whole output. Every message goes through `output.py`, so the rule is kept in one place.
+- **Help:** `--help` on every command explains each argument and option, with its possible values and default.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `model` | `base` | DINOv2 size: `small` (fast), `base`, `large` (slow, finer) |
+| `threshold` | `0.65` | how similar photos must be to be grouped; 0.6–0.7 suits most collections |
+| `image_size` | `336` | pixels the model sees (a multiple of 14) |
+| `resize_mode` | `squash` | `squash` (whole photo) or `crop` (centre square) |
+| `device` | `auto` | NVIDIA GPU, then Apple GPU, then CPU |
+| `batch_size` | `4` | photos the model processes at once |
+| `extensions` | `.jpg,.jpeg,.png,.bmp,.tif,.tiff,.webp,.heic,.heif` | file types to look for (HEIC/HEIF: iPhone photos; RAW is not supported) |
+
+`dinodedupe config set` saves a setting in `config.json`. A command option overrides the saved setting for one run.
+
+## Installing
+
+The installers (`install.ps1` for Windows, `install.sh` for macOS and Linux) do the same steps:
+
+1. Install [uv](https://docs.astral.sh/uv/) if it is missing. uv installs Python programs. It also provides Python 3.12, so Python doesn't need to be installed first.
+2. Choose the PyTorch build. With an NVIDIA card, ask: GPU (about 2.5 GB, much faster) or CPU (about 200 MB). Without one, use CPU. On a Mac, the standard build is used, which uses the Apple GPU. `-Gpu` / `-Cpu` (`--gpu` / `--cpu`) skip the question.
+3. Install DinoDedupe as its own separate program, with **exactly the package versions in `uv.lock`**, and put the `dinodedupe` command on the PATH.
+4. Check that it runs (`dinodedupe --version` and `status`), and say whether embedding will use the GPU or the CPU.
+5. Print the next steps, how to switch between GPU and CPU (run the installer again), and how to uninstall.
+
+**Exact versions.** `pyproject.toml` lists the packages DinoDedupe needs, with version ranges. `uv.lock` records the exact version of every package, including the packages those depend on, for Windows, macOS and Linux. The installer turns the lock into a list of exact versions and installs only those, so every install matches the tested one. The versions change only when someone updates the lock on purpose.
+
+DinoDedupe uses these packages directly: PyTorch and Transformers (the model), huggingface-hub (downloading it), NumPy, Pillow and pillow-heif (reading photos, including iPhone ones), Streamlit (the review page), Send2Trash (the Recycle Bin), tqdm (progress bars) and Typer (the command line).
+
+## Tests
+
+The tests in `tests/` check every part of the tool: settings, the folder list, the database, scanning, embedding, grouping, every command, the review page, the questions, the output spacing, and a full run from `process` to `apply` and back. They use small generated files and fake embeddings, so they don't need a model. One more test runs the real base model on generated pictures and is skipped if that model isn't downloaded. Every test uses its own temporary data folder, so your real data and photos are never touched. `FILES.md` says what each test checks and why.
+
+## Working on DinoDedupe
+
+- **Set up:** `python -m venv dinodedupe_env`, activate it, then `pip install -e ".[dev]"`. Run the tests with `python -m pytest -q`. They should all pass before and after a change.
+- **Try commands safely:** set the `DINODEDUPE_HOME` environment variable to a temporary folder, so your real data folder isn't used. To avoid a download, copy a model into its `models` folder.
+- **Test photos:** never use real photos in tests. Generated pictures work: draw random coloured shapes for each "scene" and save a few slightly shifted or brightened versions of each. The base model groups these correctly at a threshold of 0.95. At lower thresholds all generated pictures look alike, which is expected.
+- **Updating packages:** run `uv lock --upgrade`, run all tests (including the real-model test), then commit the new `uv.lock`.
+- **Keep the documents current:** this file and `FILES.md` describe the code as it is, and a test checks that `CLI_GUIDE.md` covers every command, option and setting. Update them with every change.
 
 ## Changes from v2
 
-- **No copy step.** There are no `group_N` folders and no copy log. The review UI shows the original photos directly.
-- **No CSV or NPZ files.** All state is in one SQLite database per photo folder, stored centrally.
-- **No `max_group_size`.** Every photo that matches a group's anchor goes into that group.
-- **Incremental grouping.** `process` adds new photos to existing groups and keeps group numbers stable. A new threshold, or new model settings, rebuild all groups (asking first if there are review choices, which are then dropped).
+- **No copies:** v2 copied every group into `group_N` folders. v3 shows the original photos on the review page.
+- **No CSV files or settings in the code:** v2 kept its progress in CSV and NPZ files, and its settings at the top of each script. v3 uses one database per folder and `dinodedupe config`.
+- **No group size limit:** every photo that matches a group's anchor goes into that group.
+- **New photos join the existing groups** instead of everything being grouped again.
+- **Safer deleting:** a photo changed since review is never deleted, the last copy of a scene is protected, and every question needs a clear yes.
+- **One installer and one command** instead of a notebook and two scripts.
 
-## Package layout
+## Possible future work
 
-```
-DinoDedupe/
-├── dinodedupe_env/           # dev environment (python -m venv), not committed
-├── pyproject.toml            # direct dependencies + entry point: dinodedupe = dinodedupe.cli:start
-├── uv.lock                   # exact, cross-platform pinned versions of every package; the installer installs exactly these
-├── install.ps1               # Windows installer
-├── install.sh                # macOS / Linux installer (written carefully, untested)
-├── LICENSE                   # Apache License 2.0 (unchanged text)
-├── NOTICE                    # copyright (Aniket Bhatia) and credit to DINOv2; must be kept by anyone redistributing
-├── .gitattributes            # LF line endings for every text file on every machine (install.sh needs LF to run on macOS/Linux)
-├── README.md                 # the project: what it solves, installing on a new device, history, license, credits
-├── CLI_GUIDE.md              # using it: every command, option and default, the [y/n] questions, review, safety
-├── FILES.md                  # what every file and test does
-├── CLAUDE.md                 # instructions for Claude Code, not committed
-├── tests/                    # pytest tests, no model needed (synthetic embeddings)
-└── src/dinodedupe/
-    ├── __init__.py           # the package version
-    ├── __main__.py           # python -m dinodedupe
-    ├── cli.py                # Typer commands, a thin layer over the modules below; start() is the entry point
-    ├── config.py             # defaults <- user config file <- CLI flags
-    ├── library.py            # registry: photo folder <-> its database; relink
-    ├── store.py              # SQLite: images, embeddings, groups, decisions, meta
-    ├── scanner.py            # file discovery (recursive, by file type, folder links not followed); the store compares the results for new, changed and missing photos
-    ├── embedder.py           # DINOv2 loading + batched inference, parallel image loading
-    ├── models.py             # list / download / remove the small, base and large models
-    ├── grouping.py           # greedy anchor grouping (full) + matching new photos to anchors
-    ├── workflow.py           # the steps of every command: process, regroup, review, run, status, apply, reset, relink
-    ├── errors.py             # UserError: problems shown as a one-line message
-    ├── output.py             # printing with the spacing rule: one empty line between points, two between topics
-    ├── remover.py            # apply's checks (incl. the last-copy check) and the deleting
-    └── review_app.py         # Streamlit review UI
-```
-
-## State
-
-State is everything the tool remembers about a photo folder between commands. It's one SQLite file per photo folder.
-
-| Table | Contents |
-|---|---|
-| `images` | relative path, size, mtime, embedding (blob), settings key (model + image_size + resize_mode), when it was embedded, present/missing |
-| `groups` | group number, **anchor image**, and a copy of the anchor's embedding (still usable if the anchor photo is deleted or edited) |
-| `group_members` | which images belong to which group |
-| `decisions` | image, Keep/Remove, timestamp, and when `apply` carried out a Remove (`applied_at`) |
-| `meta` | schema version, and the settings (threshold, embedding key) the current groups were built with |
-
-**Location: central, never inside the photo folder.**
-
-```
-%LOCALAPPDATA%\DinoDedupe\            (macOS: ~/Library/Application Support/DinoDedupe, Linux: ~/.local/share/dinodedupe)
-├── config.json                       # saved default settings (only the ones changed with `config set`)
-├── libraries.json                    # registry: photo folder path -> database file
-├── libraries/<id>.sqlite             # one database per photo folder
-└── models/<small|base|large>/        # downloaded models: config.json + model.safetensors only
-```
-
-- Paths inside a database are stored **relative to the photo folder**, so a moved folder can be relinked.
-- If a registered folder no longer exists, commands say "Folder not found: <path>" and suggest `dinodedupe relink <old path> <new location>`.
-- Embeddings are committed in batches inside transactions, so an interrupted run loses at most the current batch and the database can't be left corrupt.
-- If the model, image size or resize mode differs from an image's stored settings key, that image is re-embedded automatically, so there's no `reset_embeddings` setting.
-- An image is re-embedded if its size or mtime changed. Its Keep/Remove decision is cleared too, because the file is no longer the photo that was reviewed (it was edited, or replaced by another photo with the same name). Unchanged photos keep their decisions.
-- A photo restored after `apply` deleted it (e.g. from the Recycle Bin) comes back undecided, with Keep selected in review, and its group becomes pending again: restoring it shows the user wants it back.
-- Size: about 3 KB per image with the base model (100k photos is about 300 MB).
-- Whether a group is reviewed is not stored: a group is finished when every present photo in it has a decision. So a group that gets a new photo becomes pending again automatically.
-
-### Review progress persists
-
-Decisions are written to the database when a complete group is submitted, as in v2. The user can close the browser or stop the app at any time. Running `dinodedupe review` again:
-
-- opens the first pending group
-- shows ✅ for finished groups, ⏳ for pending ones and ⚠️ for ones with a photo that can't be shown
-- pre-fills every saved decision, and any finished group can be reopened and changed
-
-Choices made in a group that was never submitted are discarded, again as in v2.
-
-**When nothing is left to review**, the page shows no group, only the progress and the messages, each on its own lines: "All groups are reviewed.", then the `apply` command to run (or "nothing to delete" if no photo is marked Remove), then that any group can still be opened from **Go to group**. The dropdown then shows "Choose a group to view". Skipping the last pending group stays on it, with the note "No other group is waiting for review."
-
-**Photos that can't be shown.** If a photo in a group was deleted or broke after the last `process`, the page shows a warning for it, and it gets no decision when the group is submitted, so the group stays pending. The sidebar marks such a group ⚠️ instead of ⏳, and moving to the next group skips it. When only such groups are left, the page shows only the messages, for each such group: "Group N is still pending: 1 photo could not be shown:", the path(s), and "Fix or delete the file, then run: dinodedupe process <folder>", each on its own line. The next `process` marks a deleted photo missing, or re-embeds a fixed one, so the group can be finished.
-
-The review page only listens on this computer (`localhost`), so other devices on the network can't open it and see the photos. Each photo shows its path, resolution and file size, to help pick the best one.
-
-## Grouping
-
-Similarity is the cosine similarity of DINOv2 CLS embeddings. Vectors are L2-normalised so the cosine is a plain dot product.
-
-**Full grouping** (first `process`, a changed threshold in `process` or `regroup`, or a settings change that forces re-embedding): v2's greedy anchor algorithm.
-
-1. Photos are taken in sorted path order. The first unassigned photo becomes an anchor.
-2. Every unassigned photo with similarity ≥ threshold joins the anchor's group.
-3. Repeat. There's no group size limit. The anchor is stored with each group.
-
-**Incremental grouping** (`process` or `regroup` with the same threshold and settings; it places every photo that is in no group, i.e. new, changed or not yet grouped):
-
-1. Each new photo is compared with all existing group anchors. If its best similarity is ≥ threshold, it joins that group. The group becomes pending again, with earlier decisions pre-filled and only the new photo undecided.
-2. The photos that matched no anchor (new ones and old ungrouped ones) run through the greedy algorithm among themselves. In practice each new group contains a new photo, because old ungrouped photos are already below threshold with each other.
-3. Existing group numbers never change. New groups get the next numbers.
-4. If an anchor photo was deleted by `apply`, its stored embedding still serves as the group's reference.
-
-**Which threshold is used:** `--threshold` if given; otherwise the threshold the folder was last grouped with (so a value chosen with `regroup` sticks); for a new folder, the `threshold` setting.
-
-**Edited photos** leave their group, lose their decision, and are embedded, placed and reviewed again. **Groups with fewer than 2 present photos** (e.g. after `apply`) are hidden from review and status, but keep their anchor, so a new matching photo brings the group back.
-
-**Changed threshold or model settings:** the threshold and embedding key the current groups were built with are stored in `meta`. If `process` or `regroup` runs with a different threshold, or `process` with a different model, image size or resize mode, all groups are rebuilt (a new threshold needs no re-embedding) and the output says why, e.g. "Threshold changed from 0.65 to 0.7: rebuilding all groups."
-
-**Questions.** Every yes/no question of the command line works the same way: it ends with `[y/n]` and accepts only y or n (also yes or no, in any capitals). Anything else, also an empty answer, asks again ("Please type y or n."), so a slip of the Enter key never decides anything. With no input to read at all (the command runs in a script), the answer is no. The folder list of `review` and `apply` likewise needs a number: Enter alone asks again.
-
-**Review choices and rebuilt groups.** A Keep/Remove choice was made while looking at a group; after a full rebuild the groups are different, so the old choices no longer fit. Therefore:
-- If the folder has review choices (at least one group was submitted; choices already carried out by `apply` don't count) and the groups would be rebuilt, the command first explains why and asks: "Drop the choices and rebuild the groups? [y/n]". This is asked before anything else, so a no doesn't waste a scan or embedding.
-- **Yes** drops every choice (also the records of photos already deleted by `apply`) and rebuilds the groups: every group is shown as new on the review page.
-- **No** (or no input at all): nothing is done, groups and choices stay as they were, and `run` doesn't open the review page. There is no option to answer yes in advance.
-- Without review choices nothing is asked; the groups are simply rebuilt.
-- **The same threshold never drops choices:** `process` with new photos, or `regroup` with the same threshold, keeps the groups and choices and only places photos that are in no group yet; the groups they join become pending again.
-- `reset --embeddings` clears the choices too (its confirmation says so), since the next `process` builds new groups.
-
-**Missing photos:** `process` and `regroup` rescan the folder first. Photos that no longer exist, because `apply` deleted them or the user removed them, are marked missing and are never put in a group. `regroup` uses only stored embeddings. If it finds new photos that aren't embedded yet, it says so and suggests `process`.
-
-## Commands
-
-`<folder>` is always the **photo folder**, the same path for every command.
-
-Every command's `--help` explains each argument and option with its possible values and its default (for options left out: the saved setting, see `config show`). The help uses the plain layout, which fits an 80-column terminal, with a blank line between options and two blank lines before and after each heading (Arguments, Options, Commands), for readability. All output follows one spacing rule, so it never looks congested: **one empty line between points** (a message with its indented lines, or a progress bar) and **two empty lines between topics** (for `process`: scanning, embedding, grouping, next step). The output starts and ends with an empty line, so it isn't squeezed against the terminal's command lines. Every message goes through `output.point()` (`output.topic()` starts a topic), so the rule is kept in one place. The installers' closing messages follow the same rule.
-
-| Command | What it does |
-|---|---|
-| `dinodedupe process <folder> [--threshold --model small/base/large --image-size --resize-mode crop/squash --device auto/cpu/cuda/mps --batch-size]` | Scan; embed only new, changed or settings-mismatched photos; group (incrementally when possible); keep existing decisions, except when the groups are rebuilt (new threshold or model settings): then ask first and drop them (see "Review choices and rebuilt groups") |
-| `dinodedupe review [<folder>]` | Start the Streamlit UI and open the browser. With no folder: list registered folders with their pending groups and let the user pick by number (opens directly if there's only one). Says so if the folder hasn't been processed |
-| `dinodedupe run <folder> [same options as process]` | `process`, then `review` if there is at least one group (otherwise says there is nothing to review) |
-| `dinodedupe regroup <folder> [--threshold X] [--details]` | Group again from stored embeddings, without running the model: a new threshold rebuilds all groups (asking first and dropping the review choices, if there are any); the same threshold keeps groups and choices and only places photos in no group yet. Prints the number of groups, photos in groups, photos that are not duplicates, the largest group and a group size distribution. `--details` lists the files in each group |
-| `dinodedupe status [<folder>]` | Photos found, embedded, missing; groups, reviewed, pending; photos marked for removal; the device the next embedding would run on (CPU or GPU, from the `device` setting and the hardware). Which device made existing embeddings is not recorded: embeddings are float32 on every device, so they can be mixed |
-| `dinodedupe apply [<folder>] [--permanent] [--yes] [--allow-whole-groups]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks "Delete these N photo(s)? [y/n]" unless `--yes` is given. Only after a yes, groups in which no photo would be left are listed with a second question, which only `--allow-whole-groups` skips (e.g. for clearing out a gallery of unwanted photos); `--yes` does not. The only way to delete photos (see "Applying decisions" below) |
-| `dinodedupe reset <folder> [--embeddings / --decisions / --all] [--yes]` | Clear the stored state for **that folder only**. Never touches photos. Asks for confirmation unless `--yes` is given. `--embeddings` also clears the groups and the Keep/Remove choices, so the next `process` embeds and groups from scratch (with the folder's last threshold) and everything is reviewed again; `--all` removes the folder from the registry. Works even if the photo folder no longer exists |
-| `dinodedupe relink <old path> <new path>` | Point a registered library at its new location after the folder was moved or renamed |
-| `dinodedupe config show` / `config set <key> <value>` | Saved default settings |
-| `dinodedupe model list` / `model download <small/base/large>` / `model remove <name>` | Show which models are downloaded and their sizes; download ahead of time for offline use; free disk space |
-
-### Applying decisions
-
-`apply` deletes only photos marked Remove that are still present and not applied yet. Before deleting, each photo is checked; a photo that fails a check is skipped and listed with the reason:
-
-- the file still exists;
-- its size and modification time still match the database. If not, it was edited after review, and the user is told to run `process` and review it again;
-- its path is inside the photo folder.
-
-If no photo of a group would be left after `apply`, it asks about that group separately, because that deletes every copy of the scene. A group counts as such when none of its photos that are not being deleted (kept, undecided, or skipped) **still exists on disk**: this covers a group in which every photo is marked Remove, and also one whose kept photo was deleted or moved by hand, even before the next `process` and in groups of any size or ones the review page hides. The disk is checked at `apply` time, and the warning names the kept photos that are no longer found. Photos deleted earlier by `apply` itself are not listed as missing. The order keeps the two questions apart: first the number of photos and "Delete these N photo(s)? [y/n]"; only after a yes, the WARNING listing those groups and "Delete every photo of these groups too? [y/n]". `--yes` skips only the first question; the second is skipped only with `--allow-whole-groups`. Answering no to it keeps the photos of those groups (with a hint to review them) and still deletes the other photos the user agreed to; if every photo is in such a group, nothing is deleted.
-
-After a successful deletion the photo is marked missing and the decision gets `applied_at`. A failed deletion is reported at the end and the photo is left as it was. Groups left with fewer than 2 photos disappear from review automatically.
-
-## Defaults
-
-| Setting | Default | Notes |
-|---|---|---|
-| `model` | `base` (`facebook/dinov2-base`) | `small` and `large` available; `embedding_dim` is read from the model |
-| `threshold` | `0.65` | user-tested range 0.6–0.7; tune with `regroup` |
-| `image_size` | `336` | must be a multiple of 14; base at 336 fits easily in 8 GB of RAM |
-| `resize_mode` | `squash` | the model sees the whole photo |
-| `device` | `auto` | CUDA, then MPS, then CPU |
-| `batch_size` | `4` | photos the model processes at once |
-| `extensions` | jpg, jpeg, png, bmp, tif, tiff, webp, heic, heif | HEIC/HEIF (iPhone photos) via pillow-heif, always installed (about 7 MB); RAW files are not supported |
-
-Deleting is not a setting: `apply` uses the Recycle Bin (or Trash) unless `--permanent` is given. Settings removed from v2: `embedding_dim`, `checkpoint_chunk_size`, `embedding_dtype`, `reset_embeddings`, `clear_previous_output`, `copy_images_to_groups`, `max_group_size`, the CSV filenames, `output_parent_path`, `similarity_detector_files_path`, `copy_log_csv_path`, `progress_csv_path`, `status_csv_path`.
-
-### Model handling
-
-- Only the chosen model is downloaded, on first use. Nothing is pre-downloaded during installation.
-- `model download` fetches a model ahead of time for offline use. Once a model's folder exists, it is loaded from there without any internet access.
-- Models are stored in DinoDedupe's own data folder, not the shared Hugging Face cache, and only the two files needed are downloaded (the repositories also hold a duplicate copy of the weights in another format).
-- Embeddings are computed in full precision (float32) on every device, so embeddings made on the GPU and on the CPU can be mixed in one folder.
-
-## Installers
-
-`install.ps1` (Windows) and `install.sh` (macOS/Linux) do the same steps:
-
-1. Install `uv` if it's missing. It's a single program and doesn't need admin rights. An existing uv older than 0.13 is refused with a hint to run `uv self update`.
-2. Let uv provide Python 3.12 (the tested version), so Python doesn't need to be installed beforehand.
-3. Choose the PyTorch build:
-   - NVIDIA GPU detected (`nvidia-smi -L` works): **ask** "GPU version (about 2.5 GB, much faster) or CPU version (about 200 MB)?" (Enter = GPU). GPU uses `--torch-backend auto`, which picks the CUDA build matching the driver (on the development machine: `torch 2.15.0+cu132` for CUDA 13.2).
-   - no NVIDIA GPU: CPU build (`--torch-backend cpu`).
-   - macOS: no choice and no `--torch-backend`; the standard build uses the Apple GPU automatically.
-   - `-Gpu` / `-Cpu` (`--gpu` / `--cpu`) skip the question.
-4. Install DinoDedupe from the cloned folder as an isolated uv tool, with exactly the versions in `uv.lock` (see "Dependencies"), and make sure uv's tools folder is on the PATH so `dinodedupe` can be run (the user may need to open a new terminal; a terminal inside an editor such as VS Code needs the editor restarted).
-5. Check the install with `dinodedupe --version` and `dinodedupe status` (their whole output is read first, then searched), which shows the device embedding would run on. If the GPU build was chosen but the CPU is used, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
-6. Print the next steps, how to switch builds later (re-run the installer with `-Gpu` or `-Cpu`) and how to uninstall.
-
-There's no fallback installer without uv.
-
-`install.ps1` is plain ASCII (Windows PowerShell 5.1 misreads other characters in files without a BOM) and is started with `powershell -ExecutionPolicy Bypass -File install.ps1`, because Windows blocks scripts by default. `install.sh` avoids features missing from the bash 3.2 that macOS ships with.
-
-## Dependencies
-
-Direct dependencies are declared in `pyproject.toml` with version ranges, and `uv.lock` pins the exact version of every package (direct and indirect, for Windows, macOS and Linux), so every install is identical.
-
-`uv tool install` reads only `pyproject.toml`, not `uv.lock`. So the installer first writes the locked versions to a temporary constraints file (`uv export --frozen --no-hashes --no-dev --no-emit-project`), then runs `uv tool install --constraints <file>`, which installs exactly those versions. GPU and CPU installs get the same torch version, only a different build (e.g. `+cpu` or `+cu128`). Versions change only when the lock is updated on purpose (`uv lock --upgrade`, run the tests, commit).
-
-Direct dependencies: torch, transformers, huggingface-hub (used directly to download the models), numpy, pillow, pillow-heif (HEIC/HEIF photos; a normal dependency because it is small, so iPhone photos work without any setting), streamlit, send2trash, tqdm, typer.
-
-## Testing
-
-`tests/` holds pytest tests with small synthetic embeddings: full and incremental grouping, missing photos, store and resume, decisions, apply, relink. One extra test runs the real base model on generated photos, and is skipped automatically when that model isn't downloaded. Tests are written together with each build step, and `FILES.md` explains each one. No exploration notebook for now (it can be added later).
-
-## Distribution
-
-The user runs `git clone` (or downloads the ZIP), then the installer, following the README; `CLI_GUIDE.md` explains the usage. Publishing to PyPI later would need a few more `pyproject.toml` details (project URLs, classifiers) and real version numbers, then `uv build` and `uv publish`; the license (Apache 2.0, `LICENSE` and `NOTICE`) is already in place. On PyPI the CUDA or CPU torch choice would be left to the user.
-
-## Development workflow
-
-- Work happens on the `v3` branch; `main` keeps v2 (tagged `v2.0`) until v3 is merged.
-- One commit per build step. Commits are pushed only after asking.
-
-## Open decisions
-
-None at the moment.
+- Test `install.sh` on a real Mac and a real Linux machine.
+- Publish on PyPI, so it can be installed with one `uv tool install dinodedupe`. The GPU or CPU choice would then be up to the user.
+- Support RAW photo files.

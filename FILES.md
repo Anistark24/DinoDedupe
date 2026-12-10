@@ -14,9 +14,8 @@ What each file does and why the tool needs it. Updated with each build step.
 | `uv.lock` | The exact version of every package DinoDedupe uses, directly or indirectly, for Windows, macOS and Linux. The installers install exactly these versions, so every install is the same as the tested one. Updated only on purpose: `uv lock --upgrade`, run the tests, commit. |
 | `install.ps1` | Windows installer: installs uv if needed, asks GPU or CPU version of PyTorch when an NVIDIA card is found (`-Gpu` / `-Cpu` skip the question), installs DinoDedupe with the versions from `uv.lock`, puts `dinodedupe` on the PATH and checks that it runs. Its closing messages use the program's spacing (one empty line between points, two between topics). Run with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
 | `install.sh` | The same for macOS and Linux (`--gpu` / `--cpu`). On macOS the standard PyTorch is installed, which uses the Apple GPU. Same spacing in its closing messages. Written to work with the old bash 3.2 of macOS; not tested on a Mac or Linux yet. |
-| `v3_architecture.md` | The agreed design of v3: commands, state, grouping, defaults, installers. The reference for the build, kept in step with the code. |
+| `v3_architecture.md` | How DinoDedupe works inside, in plain words: the three steps, where the data is kept, grouping, review, apply, settings, installers, tests and how to work on it. Kept in step with the code. |
 | `FILES.md` | This file: a short guide to every file and test. |
-| `remaining_work.md` | What is done, the working rules, and a detailed description of the remaining build steps, so a new session can resume the work. |
 | `.gitignore` | Keeps the virtual environment, caches, editor settings and `CLAUDE.md` out of git. |
 | `.gitattributes` | Makes Git keep every text file with LF line endings on every machine, so files are identical on Windows, macOS and Linux and Git doesn't warn about converting them. `install.sh` needs this: with Windows (CRLF) endings it wouldn't run on macOS or Linux. |
 | `CLAUDE.md` | Personal instructions for Claude Code (code style, workflow). Not uploaded to GitHub. |

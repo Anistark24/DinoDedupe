@@ -6,6 +6,8 @@ What each file does and why the tool needs it. Updated with each build step.
 
 | File | What it does |
 |---|---|
+| `README.md` | For people who find the project: what problem it solves and how it works, installing on a new computer (Windows, macOS, Linux), updating and uninstalling, project history, license and the credit to DINOv2. Points to the CLI guide for usage. |
+| `CLI_GUIDE.md` | For people using the tool: a quick start, every command (also `config` and `model`) with its arguments, options and defaults, the `[y/n]` rule, the settings, the review page, choosing the threshold, deleting safely, where data is kept, models and GPU, limitations and troubleshooting. A test checks that it covers every command, option and setting. |
 | `pyproject.toml` | Defines the package: name, version, author, license (Apache-2.0), Python 3.12+, dependencies (as version ranges), and the `dinodedupe` command. `pip install -e .` and the installers read it. |
 | `LICENSE` | The Apache License 2.0, unchanged from apache.org: anyone may use, change and share DinoDedupe, also commercially, if they keep the license and the `NOTICE` and mark changed files. |
 | `NOTICE` | The copyright line (Aniket Bhatia, 2026) and the credit to DINOv2 by Meta AI Research. Apache 2.0 requires anyone who redistributes DinoDedupe to pass this file on, so the credit can't be dropped quietly. |
@@ -42,11 +44,11 @@ What each file does and why the tool needs it. Updated with each build step.
 
 ## v2 files
 
-The v2 files (`detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt`) were removed from the `v3` branch. They stay available on GitHub on `main` and under the tag `v2.0`. `README.md` still describes v2 until it is rewritten in step 9.
+The v2 files (`detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt`) were removed from the `v3` branch. They stay available on GitHub on `main` and under the tag `v2.0`.
 
 ## Tests: `tests/`
 
-Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake files and fake embeddings, so they need no model; the whole run (129 tests) takes about 25 seconds. One test uses the real base model if it is downloaded, and is skipped otherwise.
+Run with `dinodedupe_env\Scripts\python.exe -m pytest -q`. They use small fake files and fake embeddings, so they need no model; the whole run (130 tests) takes about 25 seconds. One test uses the real base model if it is downloaded, and is skipped otherwise.
 
 ### `conftest.py`
 Shared test setup. Gives every test its own empty data folder (so your real one is never touched) and a small sample photo folder, and resets the output spacing so every test's output starts like a new run of the program.
@@ -60,6 +62,7 @@ Shared test helpers: a fake embedder that reads each fake "photo"'s embedding fr
 | `test_every_argument_and_option_is_explained` | Every argument and option of every command has a help text, so `--help` never leaves an option unexplained. |
 | `test_help_is_complete_and_readable` | Every option appears in its command's `--help`, on/off options don't show a misleading `<bool>`, and the command list isn't cut off in an 80-column terminal. |
 | `test_help_has_space_between_options_and_headings` | `--help` has a blank line between options and two blank lines before and after each heading, and the option descriptions stay aligned. This uses Typer's private copy of Click, so the test catches a Typer update that breaks it. |
+| `test_cli_guide_covers_every_command_option_and_setting` | `CLI_GUIDE.md` has a section for every command and mentions every one of its options, and lists every setting, so the guide can't silently fall behind the program. |
 | `test_config_set_lists_every_setting` | `config set --help` lists every setting with its values, so users can find what to type without reading the docs. |
 | `test_output_has_an_empty_line_before_and_after` | The real `dinodedupe` start function prints an empty line before and after the output, also after an error. |
 | `test_version_and_no_arguments` | `--version` shows the installed version, and `dinodedupe` alone shows the help instead of an error. |

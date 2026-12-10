@@ -231,7 +231,7 @@ def regroup(
     threshold: Threshold = None,
     details: Annotated[bool, typer.Option("--details", help="List the photos in each group.")] = False,
 ) -> None:
-    """Regroup with a new threshold, without running the model.
+    """Group again, e.g. with a new threshold, without running the model.
 
     Uses the stored embeddings, so it is fast. Prints how many groups were found; the
     threshold used is kept for this folder. A new threshold rebuilds all groups: if you
@@ -267,14 +267,14 @@ def apply(
         "--yes", "-y", help="Don't ask 'Delete these photos? [y/n]' before deleting.")] = False,
     allow_whole_groups: Annotated[bool, typer.Option(
         "--allow-whole-groups",
-        help="Don't ask again before deleting groups in which every photo is marked Remove. "
-             "Not included in --yes.")] = False,
+        help="Don't ask again before deleting groups in which no photo would be left "
+             "(every photo marked Remove, or the kept photo no longer found). Not included in --yes.")] = False,
 ) -> None:
     """Delete the photos you marked Remove.
 
     They go to the Recycle Bin unless --permanent is given. Photos that were edited
-    or deleted since review are skipped. If every photo of a group is marked Remove,
-    a second question is asked.
+    or deleted since review are skipped. If no photo of a group would be left (every
+    photo marked Remove, or the kept photo no longer found), a second question is asked.
     """
     with _friendly_errors():
         workflow.apply_folder(folder or _choose_folder(), permanent, yes, allow_whole_groups)

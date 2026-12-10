@@ -1,6 +1,6 @@
 # DinoDedupe v3: architecture plan
 
-Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–8 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests; `uv.lock` and both installers, with `install.ps1` tested on Windows. Step 9 in progress: Apache 2.0 license added and v2 files removed; left: README and CLI guide, version 3.0.0, final install check, merge).
+Status: **plan agreed; implementation in progress** on the `v3` branch (steps 1–8 of 9 done: package skeleton; settings, registry, store and scanner; embedder and models; grouping with process, regroup and status; review page; apply, reset, relink and run; end-to-end and command-line tests; `uv.lock` and both installers, with `install.ps1` tested on Windows. Step 9 in progress: Apache 2.0 license, v2 files removed, README and CLI guide written; left: version 3.0.0, final install check, merge).
 
 ## Goal
 
@@ -31,8 +31,8 @@ DinoDedupe/
 ├── LICENSE                   # Apache License 2.0 (unchanged text)
 ├── NOTICE                    # copyright (Aniket Bhatia) and credit to DINOv2; must be kept by anyone redistributing
 ├── .gitattributes            # LF line endings for every text file on every machine (install.sh needs LF to run on macOS/Linux)
-├── README.md                 # still v2's; step 9 rewrites it: the project, installing on a new device, history
-├── CLI_GUIDE.md              # (step 9) every command, option and default, and the [y/n] questions
+├── README.md                 # the project: what it solves, installing on a new device, history, license, credits
+├── CLI_GUIDE.md              # using it: every command, option and default, the [y/n] questions, review, safety
 ├── FILES.md                  # what every file and test does
 ├── CLAUDE.md                 # instructions for Claude Code, not committed
 ├── tests/                    # pytest tests, no model needed (synthetic embeddings)
@@ -221,7 +221,7 @@ Direct dependencies: torch, transformers, huggingface-hub (used directly to down
 
 ## Distribution
 
-The user runs `git clone`, then the installer, following the step-by-step guide in the README. Publishing to PyPI later would need a few more `pyproject.toml` details (project URLs, classifiers) and real version numbers, then `uv build` and `uv publish`; the license (Apache 2.0, `LICENSE` and `NOTICE`) is already in place. On PyPI the CUDA or CPU torch choice would be left to the user.
+The user runs `git clone` (or downloads the ZIP), then the installer, following the README; `CLI_GUIDE.md` explains the usage. Publishing to PyPI later would need a few more `pyproject.toml` details (project URLs, classifiers) and real version numbers, then `uv build` and `uv publish`; the license (Apache 2.0, `LICENSE` and `NOTICE`) is already in place. On PyPI the CUDA or CPU torch choice would be left to the user.
 
 ## Development workflow
 

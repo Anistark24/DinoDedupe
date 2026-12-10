@@ -2,13 +2,14 @@
 and the commands that need no photos (config, model)."""
 
 import sys
+from pathlib import Path
 
 import pytest
 import typer
 from helpers import use_fake_embedder, write_photo
 from typer.testing import CliRunner
 
-from dinodedupe import __version__, cli, library, models, workflow
+from dinodedupe import __version__, cli, config, library, models, workflow
 
 
 def run(*args, input=None):
@@ -64,6 +65,20 @@ def test_help_has_space_between_options_and_headings():
     assert "\n\n\nOptions:\n\n\n  -t, --threshold" in text
     assert "[0.0<=x<=1.0]\n\n  --model" in text       # one blank line between options, still aligned
     assert "\n\n  --image-size <int range>       Side length" in text
+
+
+def test_cli_guide_covers_every_command_option_and_setting():
+    guide = (Path(__file__).parents[1] / "CLI_GUIDE.md").read_text(encoding="utf-8")
+    for path, command in all_commands():
+        if not path or hasattr(command, "commands"):
+            continue                                      # the program itself and the config/model groups
+        assert f"### {' '.join(path)}" in guide, path      # each command has its own section
+        for param in command.params:
+            if param.name != "help":
+                name = param.opts[0] if param.opts[0].startswith("-") else f"<{param.name}>"
+                assert f"`{name}`" in guide, (path, name)
+    for name in config.SETTING_NAMES:
+        assert f"| `{name}` |" in guide                     # the settings table
 
 
 def test_config_set_lists_every_setting():

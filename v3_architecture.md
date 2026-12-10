@@ -130,7 +130,7 @@ Every command's `--help` explains each argument and option with its possible val
 | `dinodedupe review [<folder>]` | Start the Streamlit UI and open the browser. With no folder: list registered folders with their pending groups and let the user pick by number (opens directly if there's only one). Says so if the folder hasn't been processed |
 | `dinodedupe run <folder> [same options as process]` | `process`, then `review` if there is at least one group (otherwise says there is nothing to review) |
 | `dinodedupe regroup <folder> --threshold X [--details]` | Full rebuild of the groups from stored embeddings, without running the model. Prints the number of groups, photos in groups, photos that are not duplicates, the largest group and a group size distribution. `--details` lists the files in each group. Decisions are kept (stored per photo) |
-| `dinodedupe status [<folder>]` | Photos found, embedded, missing; groups, reviewed, pending; photos marked for removal; device in use (CPU or GPU) |
+| `dinodedupe status [<folder>]` | Photos found, embedded, missing; groups, reviewed, pending; photos marked for removal; the device the next embedding would run on (CPU or GPU, from the `device` setting and the hardware). Which device made existing embeddings is not recorded: embeddings are float32 on every device, so they can be mixed |
 | `dinodedupe apply [<folder>] [--permanent] [--yes] [--allow-whole-groups]` | Delete the photos marked Remove (Recycle Bin by default). Shows the counts and asks the user to type `YES` unless `--yes` is given. Deleting every photo of a group needs a second `YES`, which only `--allow-whole-groups` skips (e.g. for clearing out a gallery of unwanted photos); `--yes` does not. The only way to delete photos (see "Applying decisions" below) |
 | `dinodedupe reset <folder> [--embeddings / --decisions / --all] [--yes]` | Clear the stored state for **that folder only**. Never touches photos. Asks for confirmation unless `--yes` is given. `--embeddings` also clears the groups, so the next `process` embeds and groups from scratch (with the folder's last threshold; decisions are kept); `--all` removes the folder from the registry. Works even if the photo folder no longer exists |
 | `dinodedupe relink <old path> <new path>` | Point a registered library at its new location after the folder was moved or renamed |
@@ -182,7 +182,7 @@ Settings removed from v2: `embedding_dim`, `checkpoint_chunk_size`, `embedding_d
    - no NVIDIA GPU: CPU build. On a Mac the standard build uses the Apple GPU automatically.
    - `-Gpu` / `-Cpu` (`--gpu` / `--cpu`) skip the question.
 4. Install DinoDedupe from the cloned folder as an isolated uv tool, with exactly the versions in `uv.lock` (see "Dependencies"), and make sure uv's tools folder is on the PATH so `dinodedupe` can be run (the user may need to open a new terminal).
-5. Check the install with `dinodedupe --version` and `dinodedupe status`, which shows the embedding device. If the GPU build was chosen but the CPU is used, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
+5. Check the install with `dinodedupe --version` and `dinodedupe status`, which shows the device embedding would run on. If the GPU build was chosen but the CPU is used, say so and suggest updating the NVIDIA driver or re-running with `-Cpu`.
 6. Print the next steps, how to switch builds later (re-run the installer with `-Gpu` or `-Cpu`) and how to uninstall.
 
 There's no fallback installer without uv.

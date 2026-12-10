@@ -208,7 +208,8 @@ def status(
     """Show photos, groups and review progress of processed folders.
 
     Per folder: photos found, embedded and missing; groups reviewed and pending;
-    photos marked for removal. Also shows the device used for embedding (CPU or GPU).
+    photos marked for removal. Also shows the device the next embedding would run on
+    (CPU or GPU), from the device setting and this computer's hardware.
     """
     with _friendly_errors():
         workflow.print_status(folder, config.resolve())

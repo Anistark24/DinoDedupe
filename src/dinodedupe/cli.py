@@ -231,7 +231,7 @@ def regroup(
     threshold: Threshold = None,
     details: Annotated[bool, typer.Option("--details", help="List the photos in each group.")] = False,
 ) -> None:
-    """Group again, e.g. with a new threshold, without running the model.
+    """Group again with another threshold, without running the model.
 
     Uses the stored embeddings, so it is fast. Prints how many groups were found; the
     threshold used is kept for this folder. A new threshold rebuilds all groups: if you

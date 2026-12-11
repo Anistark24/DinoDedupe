@@ -43,7 +43,7 @@ What each file does and why the tool needs it. Updated with each build step.
 
 ## v2 files
 
-The v2 files (`detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt`) were removed from the `v3` branch. They stay available on GitHub on `main` and under the tag `v2.0`.
+The v2 files (`detector.ipynb`, `reviewer.py`, `remover.py`, `requirements.txt`) are not part of v3. They stay available on GitHub under the tag `v2.0`.
 
 ## Tests: `tests/`
 

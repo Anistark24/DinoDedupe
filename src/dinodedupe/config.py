@@ -181,7 +181,7 @@ def set_value(name: str, value: str) -> object:
 
 def resolve(**overrides) -> Settings:
     """Defaults <- saved config <- overrides. Overrides that are None are ignored
-    (a CLI option that was not given)."""
+    (a CLI option the user didn't type)."""
     values = load_saved()
     for name, value in overrides.items():
         if value is not None:
